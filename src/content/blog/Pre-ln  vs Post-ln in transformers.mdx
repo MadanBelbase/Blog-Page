@@ -1,0 +1,174 @@
+---
+title: "Pre-LN vs. Post-LN in Transformers: Why the Original Transformer Normalized After the Residual"
+description: "Where Layer Normalization sits in a Transformer block changes how well deep models train. A clear comparison of Post-LN (the original design) and Pre-LN, and why modern architectures moved to Pre-LN."
+pubDate: "2026-11-29"
+tags: ["Machine Learning", "Deep Learning", "Transformers", "NLP"]
+---
+import BlogImage from "../../components/BlogImage.astro";
+import Img1 from "../../assets/blog/Post Vs pre ln/post vs pre ln.png";
+
+The original Transformer from *Attention Is All You Need* (Vaswani et al., 2017) applies Layer Normalization **after** each residual connection. This design is called **Post-LN**. Most modern Transformers do the opposite and normalize **before** each sublayer, which is called **Pre-LN**.
+
+It looks like a tiny change in where one operation sits, yet it has a large effect on training stability, gradient flow, and how deep a model can be.
+
+In this post you will learn:
+
+- what Post-LN and Pre-LN are, and how they differ
+- why the original Transformer used Post-LN
+- why Pre-LN trains more stably, with a short gradient argument
+- the trade-offs between them, with PyTorch code for both
+
+### The Short Answer
+
+ **Post-LN:** `LayerNorm(x + Sublayer(x))`. Add first, then normalize.
+
+ **Pre-LN:** `x + Sublayer(LayerNorm(x))`. Normalize first, then add.
+
+ Modern models prefer Pre-LN because it trains more stably, especially when the network is deep.
+
+## Where Does Layer Normalization Go?
+
+Both approaches use exactly the same ingredients: a sublayer (multi-head attention or a feed-forward network), a residual connection, and Layer Normalization. The only difference is **where the Layer Normalization sits** inside the block, as the diagram shows.
+
+<BlogImage src={Img1} alt="Comparison of Post-LN and Pre-LN in Transformer architectures" width={800} />
+
+## Post-LN: The Original Transformer
+
+In Post-LN, Layer Normalization is applied **after** the residual connection:
+
+$$
+\text{Output} = \operatorname{LayerNorm}\big(x + \operatorname{Sublayer}(x)\big)
+$$
+
+The sequence of operations is:
+
+1. The input enters the sublayer (multi-head attention or the feed-forward network).
+2. The sublayer processes it and produces an output.
+3. The original input is added back through the residual connection.
+4. Layer Normalization is applied to the sum.
+
+In other words, the residual connection comes first, followed by Layer Normalization as we can see in image above.
+
+
+### Why did the original Transformer use Post-LN?
+
+The paper simply states that the output of each sublayer is `LayerNorm(x + Sublayer(x))` and does not discuss the alternative, so the reasoning below is the commonly given explanation rather than a quote from the authors.
+
+Adding two vectors can change their scale. Normalizing the sum keeps the activations in a well-behaved range before they enter the next sublayer. For a 6-layer model trained with learning-rate warmup (4,000 steps in the paper), this worked well, and the training problems of much deeper Post-LN models were not yet a major concern.
+
+### code 
+```python
+import torch.nn as nn
+
+class PostLNResidual(nn.Module):
+    def __init__(self, d_model: int, dropout: float):
+        super().__init__()
+        self.norm = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x, sublayer):
+        return self.norm(x + self.dropout(sublayer(x)))
+```
+### Where Post-LN struggles
+
+Post-LN becomes harder to train as models get deeper:
+
+- **Training instability:** optimization can be more difficult, especially in deeper networks.
+- **Gradient instability:** gradients can become poorly scaled in some layers. Xiong et al. (2020) found that, at initialization, gradients near the output layers are large in Post-LN.
+- **Learning-rate warmup:** careful warmup is often required to get stable training.
+- **Depth limits:** scaling Post-LN Transformers to many layers is more challenging.
+
+## Pre-LN: The Modern Default
+
+Pre-LN applies Layer Normalization **before** the sublayer, and adds the original, un-normalized input back afterwards:
+
+$$
+\text{Output} = x + \operatorname{Sublayer}\big(\operatorname{LayerNorm}(x)\big)
+$$
+
+The sequence of operations is:
+
+1. The input enters Layer Normalization.
+2. The normalized input enters the sublayer.
+3. The sublayer processes the normalized input.
+4. The original input is added back through the residual connection.
+
+Unlike Post-LN, there is no Layer Normalization right after the addition.
+
+{/* TODO: add the Pre-LN block diagram here (LayerNorm, Sublayer, Dropout, Add, with the skip path along the bottom) */}
+
+One practical detail: because the residual stream is never normalized inside the blocks, Pre-LN models add **one extra LayerNorm after the last block**.
+
+### Code 
+
+```python
+import torch.nn as nn
+
+class PreLNResidual(nn.Module):
+    def __init__(self, d_model: int, dropout: float):
+        super().__init__()
+        self.norm = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x, sublayer):
+        return x + self.dropout(sublayer(self.norm(x)))
+```
+
+
+## Why Pre-LN Trains More Stably
+
+The reason is how gradients travel backward through the network.
+
+In **Post-LN**, the output of layer $l$ is:
+
+$$
+x_{l+1} = \operatorname{LN}\left(x_l + F_l(x_l)\right)
+$$
+
+Every layer applies Layer Normalization after the residual addition. 
+Consequently, gradients must propagate through these normalization operations 
+as they travel backward through the network.
+
+In **Pre-LN**, the output of layer $l$ is:
+
+$$
+x_{l+1} = x_l + F_l\left(\operatorname{LN}(x_l)\right)
+$$
+
+If we expand this recurrence over all $L$ layers, the final output becomes 
+the initial input plus the contributions from each sublayer:
+
+$$
+x_L = x_0 + \sum_{l=0}^{L-1} F_l\left(\operatorname{LN}(x_l)\right)
+$$
+
+Therefore, the gradient contains a direct identity-path contribution:
+
+$$
+\frac{\partial x_L}{\partial x_l}
+=
+I + \text{(contributions through the sublayers)}
+$$
+That identity term is a **direct path for gradients** that skips the sublayers and the normalization. Gradients reach early layers without being repeatedly rescaled, which makes optimization more stable and more predictable. Xiong et al. (2020) found that Pre-LN gradients are well-behaved at initialization, and that Pre-LN models can often be trained with little or no warmup.
+
+
+## Is Pre-LN Always Better?
+
+Not always. Some studies report that a carefully tuned Post-LN can reach slightly better final quality when training succeeds (see Liu et al., 2020), while Pre-LN is simply much easier to get working. Newer variants try to combine the strengths of both, for example with special initialization schemes or extra normalization layers, so this remains an active area.
+
+A practical rule of thumb:
+
+- **Reproducing the original paper, or training a shallow model:** Post-LN works fine, with warmup.
+- **Training a deeper model, or when you want robust training:** use Pre-LN.
+
+In my own from-scratch reproduction of the paper, I used Pre-LN for stability and noted it as a deviation from the paper. Switching to Post-LN is a one-line change in the residual class above.
+
+
+## References
+
+1. Vaswani et al., *Attention Is All You Need* (2017): https://arxiv.org/abs/1706.03762
+2. Xiong et al., *On Layer Normalization in the Transformer Architecture* (2020)
+3. Liu et al., *Understanding the Difficulty of Training Transformers* (2020)
+4. Ba, Kiros, and Hinton, *Layer Normalization* (2016)
+5. Radford et al., *Language Models are Unsupervised Multitask Learners* (GPT-2, 2019)
+6. Devlin et al., *BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding* (2018)

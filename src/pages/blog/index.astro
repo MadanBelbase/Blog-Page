@@ -5,6 +5,7 @@ import PageHeader from '../../components/PageHeader.astro';
 import ListItem from '../../components/ListItem.astro';
 import TagList from '../../components/TagList.astro';
 import { byNewest, getReadingTime } from '../../lib/utils';
+import 'katex/dist/katex.min.css';
 
 const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(byNewest);
 const PAGE_SIZE = 5;
