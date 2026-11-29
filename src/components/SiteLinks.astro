@@ -1,0 +1,13 @@
+---
+import { siteNav } from '../lib/nav';
+const path = Astro.url.pathname;
+const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+---
+<nav aria-label="Site sections" class="hide-mobile">
+  <p class="sidebar-label">Explore</p>
+  <ul class="toc-list">
+    {siteNav.map((l) => (
+      <li><a href={l.href} class:list={['toc-link', isActive(l.href) && 'is-active']}>{l.name}</a></li>
+    ))}
+  </ul>
+</nav>

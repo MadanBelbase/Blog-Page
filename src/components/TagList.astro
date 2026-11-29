@@ -1,0 +1,22 @@
+---
+import { getCollection } from 'astro:content';
+const posts = await getCollection('blog', ({ data }) => !data.draft);
+const counts = new Map<string, number>();
+posts.forEach((p) => (p.data.tags ?? []).forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
+const tags = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+const current = Astro.params.tag?.toString().toLowerCase();
+---
+{tags.length > 0 && (
+  <nav aria-label="Topics">
+    <p class="sidebar-label">Topics</p>
+    <ul class="toc-list">
+      {tags.map(([t, n]) => (
+        <li>
+          <a href={`/blog/tag/${t.toLowerCase()}/`} class:list={['toc-link', current === t.toLowerCase() && 'is-active']}>
+            {t}<span class="toc-count">{n}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}

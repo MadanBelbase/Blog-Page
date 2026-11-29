@@ -1,92 +1,37 @@
 ---
 import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
-import Header from '../../components/shared/Header.astro';
-import Footer from '../../components/shared/Footer.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import ListItem from '../../components/ListItem.astro';
+import TagList from '../../components/TagList.astro';
+import { byNewest, getReadingTime } from '../../lib/utils';
 
-const posts = await getCollection('blog', ({ data }) => !data.draft);
-const sortedPosts = posts.sort((a, b) => 
-  new Date(b.data.pubDate).getTime() - new Date(a.data.pubDate).getTime()
-);
-
+const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(byNewest);
 const PAGE_SIZE = 5;
-const pagePosts = sortedPosts.slice(0, PAGE_SIZE);
-const totalPages = Math.ceil(sortedPosts.length / PAGE_SIZE);
-
-// Reading time helper
-function getReadingTime(body: string) {
-  const wpm = 200;
-  const words = body.trim().split(/\s+/).length;
-  return `${Math.ceil(words / wpm)} min read`;
-}
+const pagePosts = posts.slice(0, PAGE_SIZE);
+const totalPages = Math.ceil(posts.length / PAGE_SIZE);
 ---
-
 <Layout title="Blog - Madan Belbase" description="Writing and essays on Machine Learning, Computer Vision, software, and technology.">
-  <Header />
-
-  <main class="space-y-10">
-    <div class="border-b border-[var(--border-color)] pb-4">
-      <h1 class="text-3xl font-extrabold tracking-tight text-[var(--text-color)]">Blog</h1>
-      <p class="text-[var(--text-secondary)] mt-2 text-lg">Writing, guides, and technical essays.</p>
+  <TagList slot="sidebar" />
+  <div class="stack">
+    <PageHeader title="Blog" description="Writing, guides, and technical essays." />
+    <div class="list-items">
+      {pagePosts.map((post) => (
+        <ListItem
+          href={`/blog/${post.slug}/`}
+          title={post.data.title}
+          description={post.data.description}
+          date={post.data.pubDate}
+          readingTime={getReadingTime(post.body)}
+          tags={[...(post.data.categories ?? []), ...(post.data.tags ?? [])]}
+        />
+      ))}
     </div>
-
-    <!-- Blog Posts List -->
-    <div class="space-y-12">
-      {pagePosts.map(post => {
-        const formattedDate = new Date(post.data.pubDate).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric'
-        });
-        const readingTime = getReadingTime(post.body);
-        return (
-          <article class="space-y-2">
-            <div class="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-              <time datetime={post.data.pubDate.toString()}>{formattedDate}</time>
-              <span>&bull;</span>
-              <span>{readingTime}</span>
-            </div>
-            
-            <h2 class="text-2xl font-bold tracking-tight">
-              <a href={`/blog/${post.slug}/`} class="list-link">{post.data.title}</a>
-            </h2>
-            
-            <p class="text-[var(--text-secondary)] leading-relaxed mt-1 text-sm">{post.data.description}</p>
-            
-            <div class="flex flex-wrap gap-2 pt-2">
-              {post.data.categories && post.data.categories.map(cat => (
-                <span class="text-xs bg-[var(--code-bg)] text-[var(--text-secondary)] px-2 py-0.5 rounded border border-[var(--border-color)]">
-                  {cat}
-                </span>
-              ))}
-              {post.data.tags && post.data.tags.map(tag => (
-                <span class="text-xs bg-[var(--code-bg)] text-[var(--text-secondary)] px-2 py-0.5 rounded border border-[var(--border-color)] italic">
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          </article>
-        );
-      })}
-    </div>
-
-    <!-- Pagination -->
     {totalPages > 1 && (
-      <nav class="flex items-center justify-between border-t border-[var(--border-color)] pt-6">
-        <span class="text-sm text-[var(--text-secondary)]">
-          Page 1 of {totalPages}
-        </span>
-        <div class="flex gap-2">
-          <a
-            href="/blog/2/"
-            class="text-sm font-medium text-[var(--accent-color)] hover:underline"
-          >
-            Next Page &rarr;
-          </a>
-        </div>
+      <nav class="pagination">
+        <span>Page 1 of {totalPages}</span>
+        <a href="/blog/2/">Next Page &rarr;</a>
       </nav>
     )}
-  </main>
-
-  <Footer />
+  </div>
 </Layout>

@@ -1,0 +1,10 @@
+---
+interface Props { title: string; description?: string; backHref?: string; backLabel?: string; }
+const { title, description, backHref, backLabel } = Astro.props;
+---
+<header class="page-header">
+  {backHref && <a href={backHref} class="back-link">&larr; {backLabel}</a>}
+  <h1 class="page-title" style={backHref ? 'margin-top:0.75rem' : undefined}>{title}</h1>
+  {description && <p class="page-desc">{description}</p>}
+  <slot />
+</header>

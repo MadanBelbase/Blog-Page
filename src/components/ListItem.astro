@@ -1,0 +1,19 @@
+---
+import { formatDate } from '../lib/utils';
+interface Props {
+  href: string; title: string; description?: string;
+  date: string | Date; readingTime?: string; tags?: string[]; hashTags?: boolean;
+}
+const { href, title, description, date, readingTime, tags = [], hashTags = false } = Astro.props;
+---
+<article class="list-item">
+  <div class="meta-row">
+    <time datetime={new Date(date).toISOString()}>{formatDate(date)}</time>
+    {readingTime && <><span>&bull;</span><span>{readingTime}</span></>}
+  </div>
+  <h2 class="list-item-title"><a href={href} class="list-link">{title}</a></h2>
+  {description && <p class="list-item-desc">{description}</p>}
+  {tags.length > 0 && (
+    <div class="chips">{tags.map((t) => <span class="chip">{hashTags ? `#${t}` : t}</span>)}</div>
+  )}
+</article>

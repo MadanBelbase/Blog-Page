@@ -1,34 +1,54 @@
 ---
-interface Heading {
-  depth: number;
-  slug: string;
-  text: string;
-}
-
-interface Props {
-  headings: Heading[];
-}
+interface Heading { depth: number; slug: string; text: string; }
+interface Props { headings: Heading[]; }
 
 const { headings } = Astro.props;
-
-// Filter out h1 and deep headers, keeping h2 and h3
-const filteredHeadings = headings.filter((h) => h.depth > 1 && h.depth < 4);
+const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
 ---
 
-{filteredHeadings.length > 0 && (
-  <nav class="toc my-8 p-4 bg-[var(--code-bg)] border border-[var(--border-color)] rounded-lg text-sm max-w-xl">
-    <p class="font-bold mb-2 text-[var(--text-color)] text-xs uppercase tracking-wider">Table of Contents</p>
-    <ul class="space-y-1.5 list-none pl-0">
-      {filteredHeadings.map((heading) => (
-        <li class={heading.depth === 3 ? "pl-4 text-xs" : "text-sm"}>
+{items.length > 0 && (
+  <nav aria-label="Table of contents">
+    <p class="sidebar-label">Contents</p>
+    <ul class="toc-list" id="toc-list">
+      {items.map((h) => (
+        <li>
           <a
-            href={`#${heading.slug}`}
-            class="text-[var(--text-secondary)] hover:text-[var(--accent-color)] transition-colors no-underline border-b border-transparent"
+            href={`#${h.slug}`}
+            data-toc-link={h.slug}
+            class:list={["toc-link", h.depth === 3 && "toc-link--sub"]}
           >
-            {heading.text}
+            {h.text}
           </a>
         </li>
       ))}
     </ul>
   </nav>
 )}
+
+<script>
+  function initToc() {
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
+    if (!links.length) return;
+    const map = new Map(links.map((l) => [l.dataset.tocLink!, l]));
+    const targets = Array.from(map.keys())
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => !!el);
+
+    const setActive = (id: string) => {
+      links.forEach((l) => l.classList.remove('is-active'));
+      map.get(id)?.classList.add('is-active');
+    };
+
+    const onScroll = () => {
+      let current = targets[0]?.id;
+      for (const t of targets) {
+        if (t.getBoundingClientRect().top <= 120) current = t.id;
+      }
+      if (current) setActive(current);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+  initToc();
+  document.addEventListener('astro:after-swap', initToc);
+</script>
