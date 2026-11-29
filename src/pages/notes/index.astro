@@ -1,3 +1,4 @@
+
 ---
 import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
@@ -5,53 +6,134 @@ import PageHeader from '../../components/PageHeader.astro';
 import ListItem from '../../components/ListItem.astro';
 import { byNewest } from '../../lib/utils';
 
-const notes = (await getCollection('notes', ({ data }) => !data.draft)).sort(byNewest);
-const allTopics = Array.from(new Set(notes.flatMap((n) => n.data.topics || []))).sort();
+const notes = (await getCollection('notes', ({ data }) => !data.draft))
+  .sort(byNewest);
+
+const allTopics = Array.from(
+  new Set(notes.flatMap((n) => n.data.topics || []))
+).sort();
 ---
-<Layout title="Notes - Madan Belbase" description="Short technical notes on Machine Learning, Computer Vision, Python, React, and Open Source.">
+
+<Layout
+  title="Resources & Notes - Madan Belbase"
+  description="A collection of AI and Machine Learning notes, research resources, technical insights, and technology updates."
+>
   <div class="stack">
-    <PageHeader title="Technical Notes" description="Short, focused logs and technical findings." />
+    <PageHeader
+      title="Resources & Notes"
+      description="A space for sharing what I learn, useful resources I discover, and updates from the world of AI and technology."
+    />
 
-    {allTopics.length > 0 && (
-      <div class="chips" style="align-items:center">
-        <span class="meta-row" style="font-weight:600">Topics:</span>
-        <button class="chip topic-badge is-active" data-topic="all">All Notes</button>
-        {allTopics.map((t) => <button class="chip topic-badge" data-topic={t}>{t}</button>)}
-      </div>
-    )}
+    <article class="prose max-w-none">
+      <p>
+        Welcome to my knowledge-sharing space. Here, I document my learning,
+        collect useful resources, and share technical insights around
+        Artificial Intelligence and Machine Learning.
+      </p>
 
-    <div class="list-items" id="notes-container">
-      {notes.map((note) => (
-        <div class="note-card" data-topics={JSON.stringify(note.data.topics || [])}>
-          <ListItem
-            href={`/notes/${note.slug}/`}
-            title={note.data.title}
-            description={note.data.description}
-            date={note.data.pubDate}
-            tags={note.data.topics}
-          />
+      <p>
+        You'll find learning notes, research papers, tutorials, useful tools,
+        and updates on emerging technologies. The goal is to make useful
+        knowledge easier to discover, revisit, and share.
+      </p>
+    </article>
+
+    <section class="stack">
+      <h2>Learning Notes</h2>
+      <p class="muted">
+        Short explanations, technical notes, and concepts from my AI/ML learning journey.
+      </p>
+
+      {allTopics.length > 0 && (
+        <div class="chips" style="align-items:center">
+          <span class="meta-row" style="font-weight:600">Topics:</span>
+          <button class="chip topic-badge is-active" data-topic="all">
+            All Notes
+          </button>
+          {allTopics.map((t) => (
+            <button class="chip topic-badge" data-topic={t}>
+              {t}
+            </button>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+
+      <div class="list-items" id="notes-container">
+        {notes.length > 0 ? (
+          notes.map((note) => (
+            <div
+              class="note-card"
+              data-topics={JSON.stringify(note.data.topics || [])}
+            >
+              <ListItem
+                href={`/notes/${note.slug}/`}
+                title={note.data.title}
+                description={note.data.description}
+                date={note.data.pubDate}
+                tags={note.data.topics}
+              />
+            </div>
+          ))
+        ) : (
+          <p class="muted">Notes will be published here soon.</p>
+        )}
+      </div>
+    </section>
+
+    <section class="stack">
+      <h2>Resources I Recommend</h2>
+      <p class="muted">
+        Useful learning materials, research papers, documentation, and tools
+        worth exploring.
+      </p>
+
+      <ul>
+        <li>Research papers and academic publications</li>
+        <li>AI and Machine Learning courses and tutorials</li>
+        <li>Documentation and technical references</li>
+        <li>Open-source learning resources</li>
+      </ul>
+    </section>
+
+    <section class="stack">
+      <h2>Technology Updates</h2>
+      <p class="muted">
+        Interesting developments, new research, tools, and updates from the
+        AI and technology ecosystem.
+      </p>
+      <p>
+        I'll share noteworthy developments in AI, Machine Learning,
+        foundation models, and open-source technologies as I come across them.
+      </p>
+    </section>
   </div>
 
   <script>
     function setupTopicFilters() {
       const badges = document.querySelectorAll('.topic-badge');
-      const notes = document.querySelectorAll<HTMLElement>('.note-card');
+      const noteCards = document.querySelectorAll<HTMLElement>('.note-card');
+
       badges.forEach((badge) => {
         badge.addEventListener('click', () => {
           const topic = badge.getAttribute('data-topic');
+
           badges.forEach((b) => b.classList.remove('is-active'));
           badge.classList.add('is-active');
-          notes.forEach((n) => {
-            const topics = JSON.parse(n.getAttribute('data-topics') || '[]');
-            n.style.display = topic === 'all' || topics.includes(topic) ? '' : 'none';
+
+          noteCards.forEach((note) => {
+            const topics = JSON.parse(
+              note.getAttribute('data-topics') || '[]'
+            );
+
+            note.style.display =
+              topic === 'all' || topics.includes(topic) ? '' : 'none';
           });
         });
       });
     }
+
     setupTopicFilters();
     document.addEventListener('astro:after-swap', setupTopicFilters);
   </script>
 </Layout>
+
