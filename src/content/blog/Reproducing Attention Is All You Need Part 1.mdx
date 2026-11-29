@@ -1,0 +1,218 @@
+---
+title: "Reproducing “Attention Is All You Need” from Scratch (Part 1): Why Do We Need Attention?"
+description: "Explore the evolution of sequence modeling, from RNNs and LSTMs to Encoder-Decoder architectures and Attention. Understand why the Transformer was introduced and what problems it was designed to solve."
+pubDate: "2026-11-30"
+tags: ["Machine Learning", "Deep Learning", "Transformers", "Attention", "NLP"]
+
+---
+
+import BlogImage from "../../components/BlogImage.astro";
+import Img1 from "../../assets/blog/Attention Is All You Need Part 1/example_1.png";
+import Img2 from "../../assets/blog/Attention Is All You Need Part 1/Rnn.png";
+import Img3 from "../../assets/blog/Attention Is All You Need Part 1/lstm.png";
+import Img4 from "../../assets/blog/Attention Is All You Need Part 1/encoder-decoder-model.png";
+import Img5 from "../../assets/blog/Attention Is All You Need Part 1/attention.png";
+import Img6 from "../../assets/blog/Attention Is All You Need Part 1/attention map.png";
+
+In 2017, a team of researchers at Google introduced a different approach in their groundbreaking paper, *Attention Is All You Need*. Instead of relying on recurrence, they proposed an architecture built entirely around attention mechanisms: the Transformer.
+
+This idea changed the direction of modern deep learning. Today, Transformer architectures power models such as BERT and GPT, along with applications ranging from chatbots to machine translation.
+
+In this series, I will implement the original Transformer architecture from scratch, following the paper step by step. Rather than simply presenting the final implementation, I will break down each component, explain the underlying concepts, and gradually translate those ideas into working PyTorch code.
+
+To put the implementation into practice, I will eventually train and evaluate the model on English-to-Nepali translation. Working with this low-resource language pair will also give me an opportunity to explore the challenges of training a Transformer from scratch.
+
+But before writing a single line of code, we need to understand something fundamental:
+
+**Why did we need the Transformer, and what problems was it designed to solve?**
+
+## Understanding the Problem: Why Do We Need Attention?
+
+Before Transformers, sequence-to-sequence models relied heavily on Recurrent Neural Networks (RNNs) and Long Short-Term Memory networks (LSTMs) to process language. Although these models achieved impressive results, they had limitations, particularly when handling long sequences and processing data in parallel.
+
+Language is a sequence, and the meaning of a word depends on the words around it.
+
+Consider these two sentences:
+
+ "The bank near the river." Vs  "The bank approved my loan."
+
+<BlogImage src={Img1} alt="Example illustrating how the word bank has different meanings depending on the surrounding context." width={800} />
+
+In the above examples, the word "bank" is used in two sentences, but it has two different meanings in each.
+
+The only way to understand the meaning of the word "bank" is to understand its neighboring words and the context of the sentence.
+
+Explaining these types of problems to machines is one of the central challenges in Natural Language Processing (NLP).
+
+To understand how researchers approached this problem, we first need to look at the architectures that came before Transformers.
+
+## Recurrent Neural Networks (RNNs)
+
+A Recurrent Neural Network (RNN) reads one word at a time and carries a "memory", called the hidden state, forward to the next step.
+
+<BlogImage src={Img1} alt="Attention visualization showing how the word bank focuses on different context words to determine its meaning: river in one sentence and  approved and  loan in another." width={800} />
+This is a natural way to read text, but it has three major problems:
+1. **Sequential processing:** Word 3 cannot be processed until words 1 and 2 have been processed. This means we cannot fully parallelize computation across the sequence.
+2. **Vanishing gradients:** In long sequences, the learning signal can become very small before it reaches earlier words. As a result, learning long-range dependencies becomes difficult.
+3. **Short-term memory:** By the end of a long sentence, the model may have difficulty remembering important information from the beginning.
+
+These limitations motivated researchers to develop better ways of maintaining information across long sequences.
+
+## LSTM and GRU
+
+The RNN's memory problem was serious enough that researchers redesigned the memory mechanism itself.
+
+In 1997, Hochreiter and Schmidhuber introduced the Long Short-Term Memory (LSTM) network. Later, in 2014, Cho et al. introduced a simpler variant called the Gated Recurrent Unit (GRU).
+
+Their key idea was the **gate**: a small learned mechanism that decides how much information to let through.
+
+Think of a gate as a switch:
+
+- 0 means block information.
+- 1 means allow information to pass.
+<BlogImage src={Img3} alt="Gated Recurrent Unit (GRU) architecture showing how the update and reset gates control information flow between the previous hidden state and the current input to calculate the new hidden state." width={800} />
+
+LSTMs use gates to decide:
+
+- **What to forget:** Remove information that is no longer useful.
+- **What to store:** Decide which new information should be added to memory.
+- **What to output:** Decide which part of the memory should be used at the current step.
+
+Think of it as a notebook where the model can erase old notes, write new ones, and choose which ones to read aloud, instead of an RNN that overwrites its entire memory at every step.This helped a lot. For years, LSTMs were widely used for machine translation, speech recognition, and text generation.
+
+However, they still had one major limitation: **they were sequential.**
+
+A gate can protect information, but it cannot change the fact that word 3 must wait for word 2.Training remained slow, and learning very long-range connections (such as linking "France" at the beginning of a paragraph to "French" many sentences later) was still difficult.
+
+If you'd like to go deeper into how LSTMs work internally, Christopher Olah's post [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) is an excellent visual explanation.
+
+## Sequence-to-Sequence (Encoder-Decoder)
+
+To address some of these limitations, researchers introduced the Sequence-to-Sequence (Seq2Seq) architecture.
+
+The idea was to divide the workload into two specialized networks:
+
+1. **Encoder:** Reads the entire source sentence and compresses its information into a fixed-size vector.
+2. **Decoder:** Generates the target sequence using that vector.
+
+<BlogImage src={Img4} alt="Sequence-to-Sequence Encoder-Decoder architecture showing how an encoder converts a source sequence into a context vector and a decoder generates the target sequence" width={800} />
+
+For example, consider translating:
+
+"I love machine learning."
+
+The encoder reads the English sentence and produces a representation. The decoder then uses that representation to generate the corresponding translation.
+
+This architecture worked, but it created a new bottleneck.
+
+A long sentence had to be compressed into a single fixed-size vector. As the sentence became longer, important information could get lost during compression, and translation quality could decrease.
+
+Researchers needed a better solution.
+
+## Attention Mechanism
+
+The bottleneck had an obvious potential solution: stop forcing the decoder to rely on a single summary vector.
+
+In 2014, Bahdanau et al. proposed an attention mechanism that allowed the decoder to look back at every encoder hidden state and decide which words were important when generating the next word.
+
+Luong et al. (2015) later explored and refined this idea with different attention scoring functions.
+
+Think of a human translator. They don't memorize an entire sentence and then translate it entirely from memory. Instead, they look back at the source sentence repeatedly, focusing on different words at different moments.
+
+Attention gives the model a similar ability.
+
+### Example: English to Nepali Translation
+
+Consider this sentence:
+
+**English:** "I eat rice."
+
+**Nepali:** "म भात खान्छु।"
+<BlogImage src={Img5} alt="Attention mechanism illustrating how a decoder focuses on relevant encoder hidden states while generating each target word." width={800} />
+
+Nepali follows a different word order from English. The verb generally appears at the end of the sentence.When the decoder generates "भात" (rice), it should focus on "rice" in the source sentence. Similarly, when generating "खान्छु" (eat), it should focus on "eat".The following is an illustrative attention map. Each row represents a target word, and each column represents a source word.
+
+<BlogImage src={Img6} alt="ComparAttention alignment heatmap showing the relationship between English source words and Nepali target words during translation." width={800} />
+
+*These values are illustrative, not actual model outputs. Each row sums to 1.*
+
+A table like this is called an attention map. It can also be visualized as a heatmap to show which source words the decoder focuses on when generating each target word.
+
+### How Does Attention Work?
+
+At every decoding step, the model performs three operations:
+
+*1. Score*
+
+Compare the decoder's current state with every encoder hidden state.
+A higher score indicates that a particular source word is more relevant to the current decoding step.
+
+*2. Normalize*
+
+Apply the Softmax function to convert the scores into attention weights between 0 and 1.These weights sum to 1.
+
+*3. Blend*
+
+Calculate a weighted sum of the encoder hidden states.
+
+The result is called the **context vector**, which provides relevant information from the source sentence to help the decoder generate its next word.
+The key difference from the earlier Encoder-Decoder architecture is that this context vector is recomputed at every decoding step. Therefore, the decoder can focus on different parts of the source sentence while generating different words.
+
+### Why Was Attention Important?
+
+Attention solved an important limitation of traditional Seq2Seq architectures.
+
+- It removed the dependency on a single fixed-size context vector.
+- It allowed the decoder to access information from different source words.
+- It improved the handling of long sentences.
+- Attention maps made it possible to inspect which source words influenced the generated output.
+
+Bahdanau used a small neural network to compute attention scores, while Luong explored simpler scoring functions, including dot-product attention.
+This dot-product approach is an important predecessor to the attention mechanism used inside the Transformer.   However, attention was still an additional component. The encoder and decoder were still RNN-based, meaning the sequential processing limitation remained.That led researchers to ask a radical question:**If attention is doing the heavy lifting, do we need the RNN at all?**
+
+
+## My Experience
+
+I chose this paper because I wanted to understand how modern language models work internally rather than simply using existing libraries and pretrained models.
+
+The most challenging part of this journey has been understanding how individual components of the Transformer work together and translating the mathematical concepts into working PyTorch code.
+
+During my implementation, I also encountered some interesting problems.
+
+My first implementation ran without any errors, but every layer was sharing the same weights. This meant that the model was effectively using the same layer repeatedly instead of learning separate parameters for each layer.
+
+I discovered this by checking the parameter count and memory pointers.
+
+Training was also slow on my laptop, taking approximately 70 minutes per epoch, so I moved my experiments to a free cloud GPU.
+
+I'll share more about these implementation challenges and the solutions in upcoming parts of this series.
+
+## Key Takeaways
+
+- **RNNs:** Process text one word at a time, making them slow and potentially forgetful over long sequences.
+- **LSTMs and GRUs:** Improved memory management using gates, but still relied on sequential processing.
+- **Encoder-Decoder:** Introduced specialized encoder and decoder networks, but compressed the entire source sentence into a fixed-size vector.
+- **Attention:** Allowed the decoder to look back at individual encoder hidden states instead of relying on a single context vector.
+- **Transformer:** Removed recurrence entirely and built the architecture around attention mechanisms, enabling parallel processing of sequence representations.
+
+## What's Next?
+
+In Part 2, we will open the box on **Self-Attention**.
+
+We'll explore how Queries, Keys, and Values work, understand how attention scores are calculated, and discover why those scores are scaled.
+
+Most importantly, we'll gradually translate these mathematical concepts into working PyTorch code.
+
+If this was useful, follow along for the next part, and feel free to leave questions or corrections in the comments.
+
+## References
+
+1. Vaswani et al., [Attention Is All You Need (2017)](https://arxiv.org/abs/1706.03762).
+2. Hochreiter & Schmidhuber, *Long Short-Term Memory* (1997).
+3. Cho et al., *Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation* (2014).
+4. Sutskever et al., *Sequence to Sequence Learning with Neural Networks* (2014).
+5. Bahdanau et al., [Neural Machine Translation by Jointly Learning to Align and Translate](https://arxiv.org/abs/1409.0473) (2014).
+6. Luong et al., *Effective Approaches to Attention-based Neural Machine Translation* (2015).
+7. Christopher Olah, [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/).
+8. Jay Alammar, [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/).
+9. Harvard NLP, [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/).
