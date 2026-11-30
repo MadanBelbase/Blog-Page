@@ -1,0 +1,677 @@
+---
+title: "Reproducing “Attention Is All You Need” from Scratch (Part 2): Self-Attention"
+description: "Understand how self-attention works in Transformers, from queries, keys, and values to scaled dot-product attention. Explore the mathematical intuition and implement the attention mechanism from scratch using PyTorch."
+pubDate: "2026-11-30"
+tags: ["Machine Learning", "Deep Learning", "Transformers", "Self-Attention", "PyTorch", "NLP"]
+---
+import BlogImage from "../../components/BlogImage.astro";
+import Img1 from "../../assets/blog/Attention Is All You Need Part 2/attention example.png";
+import Img2 from "../../assets/blog/Attention Is All You Need Part 2/matrix mul.png";
+import Img3 from "../../assets/blog/Attention Is All You Need Part 2/dot scale .png";
+import Img4 from "../../assets/blog/Attention Is All You Need Part 2/visualize.png";
+
+## Self-Attention
+
+In the previous post, we looked at why the Transformer was needed and ended with a question: **if attention is doing the heavy lifting, do we need the RNN at all?**
+
+The answer is **self-attention**, the core idea of the Transformer. In this post, we build intuition, walk through the math, and implement it in PyTorch.
+
+## What Is Self-Attention?
+
+In the previous post, the decoder looked at the encoder’s words while writing a translation. Self-attention applies the same idea inside a single sentence: *every word looks at the other words in the same sequence (and at itself) to understand its own meaning in context.* 
+
+Consider this sentence:
+
+ > “The animal didn’t cross the road because it was too tired.”
+
+What does “it” refer to: the animal or the road? You know it is the animal, because animals get tired and roads do not. Change the ending to “...because it was too wide”, and “it” now refers to the road. A model needs the same ability to use context.
+
+With self-attention:
+
+- “it” pays strong attention to “animal”, so it knows who it refers to.
+- “tired” also attends to “animal”, linking the feeling to the right subject.
+- “cross” attends to both “animal” and “road”, capturing who crosses what.
+
+
+<BlogImage src={Img1} alt="Attention visualization showing how a word in a sentence attends to other words of a Transformer." width={800} />
+As a result, each word gets a contextual representation: a new vector that blends in information from the words that matter for it. After self-attention, the vector for “it” carries information about “animal”.
+
+## Why Do We Need Self-Attention?
+In RNN-based models, information moves one word at a time, so a word at the start of a sentence must survive many steps to influence a word at the end. Self-attention gives two major advantages:
+-  **Direct long-range connections.**  Any word can attend to any other word in a single step, no matter how far apart they are.
+- **Parallel computation.**  Attention scores for all positions are computed at once with matrix multiplications, so there is no step-by-step dependency like in an RNN. This makes training much faster on GPUs.
+
+
+### Two honest caveats:
+- When the decoder generates text, it still produces one word at a time. The parallel speed-up mainly helps during training and when encoding the input.
+- Every word is compared with every other word, so the cost grows with the square of the sequence length. This is fine for sentences but expensive for very long documents.
+
+## How Does Self-Attention Work?
+Self-attention uses three ingredients:
+- **Query (Q):** what this word is looking for
+- **Key (K):**  what each word offers, like a label
+- **Value (V):**  the information each word actually carries
+All three are computed from the same input embeddings X using three different learnable weight matrices.
+
+### Query, Key, and Value Projections
+
+The mathematical expressions are:
+
+$$
+Q = XW_Q
+$$
+
+$$
+K = XW_K
+$$
+
+$$
+V = XW_V
+$$
+
+Where:
+
+- $X$: Input representation (token embeddings).
+- $W_Q$: Learnable weight matrix for Query.
+- $W_K$: Learnable weight matrix for Key.
+- $W_V$: Learnable weight matrix for Value.
+- $Q$: Query representation.
+- $K$: Key representation.
+- $V$: Value representation.
+
+These three projections allow the Transformer to calculate relationships between tokens and determine how much information each token should receive from other tokens during the self-attention process.
+
+
+<BlogImage src={Img2} alt="Matrix multiplication diagram showing how the input matrix X is projected into Query (Q), Key (K), and Value (V) using their respective learnable weight matrices W_Q, W_K, and W_V." width={800} />
+
+Think of searching a library: your query is what you want, each book’s key is its catalog label, and the value is the content you read. The better a key matches your query, the more of that book’s value you take.
+
+### Step-by-Step: Scaled Dot-Product Attention
+
+The Transformer paper introduces the following formula for scaled dot-product attention:
+
+
+$$
+\operatorname{Attention}(Q,K,V)
+=
+\operatorname{softmax}
+\left(
+\frac{QK^T}{\sqrt{d_k}}
+\right)V
+$$
+<BlogImage src={Img3} alt="Transformer scaled dot-product attention diagram showing Query, Key, and Value projections, followed by matrix multiplication, scaling, optional masking, softmax, and final matrix multiplication with V." width={800} />
+Let's break down the formula into five steps to understand how it works.
+
+**1. Calculate Attention Scores**
+
+First, multiply the Query matrix ($Q$) by the transpose of the Key matrix ($K^T$).
+
+$$
+\text{Scores} = QK^T
+$$
+
+This calculates how well each query matches each key. Higher scores indicate stronger relationships between tokens.
+
+**2. Scale the Scores**
+
+Next, divide the attention scores by the square root of the key dimension ($d_k$).
+
+$$
+\text{Scaled Scores} = \frac{QK^T}{\sqrt{d_k}}
+$$
+
+Why do we scale the scores?
+
+As the dimensionality of the key vectors increases, the dot-product values can become large. Large values can push the softmax function into regions where gradients become very small, making training difficult.
+
+Scaling helps keep the scores within a more suitable range.
+
+**3. Apply Masking (Optional)**
+
+A mask can be applied to prevent the model from attending to certain positions.
+
+$$
+\text{Masked Scores} =
+\frac{QK^T}{\sqrt{d_k}} + M
+$$
+
+For example:
+- In the encoder, padding masks prevent attention to padding tokens.
+- In the decoder, causal masks prevent a token from attending to future tokens.
+
+**4. Apply Softmax**
+
+The scaled attention scores are passed through the softmax function.
+
+$$
+\text{Attention Weights} =
+\operatorname{softmax}
+\left(
+\frac{QK^T}{\sqrt{d_k}}
+\right)
+$$
+
+Softmax converts the scores into attention weights between 0 and 1, where each row sums to 1.
+
+These weights determine how much attention each token gives to other tokens.
+
+**5. Calculate the Final Output**
+
+Finally, multiply the attention weights by the Value matrix ($V$).
+
+$$
+\text{Output} =
+\operatorname{softmax}
+\left(
+\frac{QK^T}{\sqrt{d_k}}
+\right)V
+$$
+
+This combines the value vectors according to their corresponding attention weights.
+
+The result is a contextual representation of each token, containing information from other relevant tokens in the sequence.
+
+### Final Formula
+
+Combining all five steps gives us the scaled dot-product attention equation:
+
+$$
+\boxed{
+\operatorname{Attention}(Q,K,V)
+=
+\operatorname{softmax}
+\left(
+\frac{QK^T}{\sqrt{d_k}}
+\right)V
+}
+$$
+
+
+## A Tiny Numeric Example
+
+Let's understand scaled dot-product attention using a small numerical example.
+
+Consider the sentence:
+
+**"Cats chase mice"**
+
+For simplicity, assume each word is represented by a 2-dimensional vector ($d_k = 2$).
+
+We will use the following Query, Key, and Value matrices:
+
+### Step 1: Define Q, K, and V
+
+Suppose we have the following matrices:
+
+**Query (Q):**
+
+$$
+Q =
+\begin{bmatrix}
+1 & 0 \\
+0 & 1 \\
+1 & 1
+\end{bmatrix}
+$$
+
+**Key (K):**
+
+$$
+K =
+\begin{bmatrix}
+1 & 0 \\
+0 & 1 \\
+1 & 1
+\end{bmatrix}
+$$
+
+**Value (V):**
+
+$$
+V =
+\begin{bmatrix}
+1 & 0 \\
+0 & 2 \\
+2 & 1
+\end{bmatrix}
+$$
+
+These are illustrative values chosen to make the calculations easier to follow. In an actual Transformer, Q, K, and V are generated through learnable linear projections of the input embeddings.
+
+### Step 2: Calculate the Attention Scores
+
+First, multiply the Query matrix by the transpose of the Key matrix.
+
+$$
+\text{Scores} = QK^T
+$$
+
+$$
+=
+\begin{bmatrix}
+1 & 0 \\
+0 & 1 \\
+1 & 1
+\end{bmatrix}
+\begin{bmatrix}
+1 & 0 & 1 \\
+0 & 1 & 1
+\end{bmatrix}
+$$
+
+The resulting attention score matrix is:
+
+$$
+QK^T =
+\begin{bmatrix}
+1 & 0 & 1 \\
+0 & 1 & 1 \\
+1 & 1 & 2
+\end{bmatrix}
+$$
+
+Each row represents a Query token, while each column represents a Key token.
+
+For example, the first row represents how the word "Cats" matches with all three words.
+
+### Step 3: Scale the Attention Scores
+
+Next, divide the score matrix by the square root of the key dimension.
+
+Since $d_k = 2$:
+
+$$
+\sqrt{d_k} = \sqrt{2}
+$$
+
+Therefore:
+
+$$
+\text{Scaled Scores} =
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+1 & 0 & 1 \\
+0 & 1 & 1 \\
+1 & 1 & 2
+\end{bmatrix}
+$$
+
+The resulting matrix is approximately:
+
+$$
+\begin{bmatrix}
+0.707 & 0 & 0.707 \\
+0 & 0.707 & 0.707 \\
+0.707 & 0.707 & 1.414
+\end{bmatrix}
+$$
+
+### Step 4: Apply Softmax
+
+Now, apply the softmax function to each row of the scaled score matrix.
+
+The softmax function is:
+
+$$
+\operatorname{softmax}(x_i) =
+\frac{e^{x_i}}{\sum_j e^{x_j}}
+$$
+
+This converts the attention scores into normalized weights between 0 and 1, where each row sums to 1.
+
+After applying softmax, we get approximately:
+
+$$
+\begin{bmatrix}
+0.401 & 0.198 & 0.401 \\
+0.198 & 0.401 & 0.401 \\
+0.248 & 0.248 & 0.503
+\end{bmatrix}
+$$
+
+These values represent the attention weights for each token.
+
+For example, the first row tells us how much attention "Cats" assigns to "Cats", "chase", and "mice".
+
+### Step 5: Multiply Attention Weights by V
+
+Finally, multiply the attention weight matrix by the Value matrix.
+
+$$
+\text{Output} = \text{Attention Weights} \times V
+$$
+
+$$
+=
+\begin{bmatrix}
+0.401 & 0.198 & 0.401 \\
+0.198 & 0.401 & 0.401 \\
+0.248 & 0.248 & 0.503
+\end{bmatrix}
+\begin{bmatrix}
+1 & 0 \\
+0 & 2 \\
+2 & 1
+\end{bmatrix}
+$$
+
+The final output is approximately:
+
+$$
+\begin{bmatrix}
+1.203 & 0.797 \\
+1.000 & 1.203 \\
+1.255 & 1.000
+\end{bmatrix}
+$$
+
+Each row represents a new contextual representation of the corresponding token.
+
+The important point is that each token's output is now a weighted combination of the Value vectors from all three tokens.
+
+This is how self-attention allows a token to incorporate information from other tokens in the same sequence.
+
+---
+
+## Implementation in PyTorch
+
+Now that we understand the mathematical operations, let's implement scaled dot-product attention using PyTorch.
+
+The implementation follows the same sequence of operations we explored above.
+
+### 1. Implementing the Attention Function
+
+```python
+import math
+import torch
+
+def scaled_dot_product_attention(query, key, value, mask=None):
+    d_k = query.shape[-1]
+
+    # Calculate attention scores and scale them
+    scores = query @ key.transpose(-2, -1) / math.sqrt(d_k)
+
+    # Apply mask if provided
+    if mask is not None:
+        scores = scores.masked_fill(mask == 0, -1e9)
+
+    # Convert scores into attention weights
+    weights = scores.softmax(dim=-1)
+
+    # Calculate the final contextual representation
+    output = weights @ value
+
+    return output, weights
+```
+
+### 2. Understanding the Implementation
+
+Let's understand what each operation does.
+
+**Step 1: Determine the Key Dimension**
+
+```python
+d_k = query.shape[-1]
+```
+
+This retrieves the dimension of the Query vectors.
+
+We use this dimension to scale the attention scores.
+
+**Step 2: Calculate Attention Scores**
+
+```python
+scores = query @ key.transpose(-2, -1) / math.sqrt(d_k)
+```
+
+Here, we perform two operations:
+
+- `key.transpose(-2, -1)` transposes the last two dimensions of the Key tensor.
+- `query @ key.transpose(-2, -1)` calculates the dot product between Query and Key.
+
+We then divide the result by $\sqrt{d_k}$ to scale the attention scores.
+
+The expected input shape is:
+
+`(batch, heads, seq_len, d_k)`
+
+The resulting score shape is:
+
+`(batch, heads, seq_len, seq_len)`
+
+**Step 3: Apply Masking**
+
+```python
+if mask is not None:
+    scores = scores.masked_fill(mask == 0, -1e9)
+```
+
+If a mask is provided, positions marked with zero are replaced with a very large negative number.
+
+After softmax, these positions receive approximately zero attention weight.
+
+**Step 4: Apply Softmax**
+
+```python
+weights = scores.softmax(dim=-1)
+```
+
+Softmax converts the attention scores into normalized attention weights.
+
+We use `dim=-1` because we want to normalize the scores across the Key positions.
+
+**Step 5: Calculate the Output**
+
+```python
+output = weights @ value
+```
+
+Finally, multiply the attention weights by the Value matrix to generate contextual representations.
+
+The function returns both the output and attention weights because the weights are useful for understanding and visualizing what the model attends to.
+
+### 3. Running a Small Example
+
+Let's test the implementation using the same numerical example.
+
+```python
+import torch
+
+Q = torch.tensor([
+    [1.0, 0.0],
+    [0.0, 1.0],
+    [1.0, 1.0]
+])
+
+K = torch.tensor([
+    [1.0, 0.0],
+    [0.0, 1.0],
+    [1.0, 1.0]
+])
+
+V = torch.tensor([
+    [1.0, 0.0],
+    [0.0, 2.0],
+    [2.0, 1.0]
+])
+
+# Add batch and head dimensions
+Q = Q.unsqueeze(0).unsqueeze(0)
+K = K.unsqueeze(0).unsqueeze(0)
+V = V.unsqueeze(0).unsqueeze(0)
+
+output, weights = scaled_dot_product_attention(Q, K, V)
+
+print("Attention Weights:")
+print(weights[0, 0])
+
+print("\nFinal Output:")
+print(output[0, 0])
+```
+
+The output should be approximately:
+
+**Attention Weights:**
+
+```text
+tensor([
+    [0.4011, 0.1978, 0.4011],
+    [0.1978, 0.4011, 0.4011],
+    [0.2483, 0.2483, 0.5035]
+])
+```
+
+**Final Output:**
+
+```text
+tensor([
+    [1.2033, 0.7967],
+    [1.0000, 1.2033],
+    [1.2552, 1.0000]
+])
+```
+
+Notice that the results match our manual calculations.
+
+### 4. Visualizing Attention Weights
+
+Attention weights can be visualized using a heatmap.
+
+A heatmap helps us understand how much attention each token assigns to other tokens.
+
+```python
+
+import math
+import torch
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+def scaled_dot_product_attention(query, key, value, mask=None):
+    d_k = query.shape[-1]
+
+    scores = query @ key.transpose(-2, -1) / math.sqrt(d_k)
+
+    if mask is not None:
+        scores = scores.masked_fill(mask == 0, -1e9)
+
+    weights = scores.softmax(dim=-1)
+    output = weights @ value
+
+    return output, weights
+
+
+Q = torch.tensor([
+    [1.0, 0.0],
+    [0.0, 1.0],
+    [1.0, 1.0]
+])
+
+K = torch.tensor([
+    [1.0, 0.0],
+    [0.0, 1.0],
+    [1.0, 1.0]
+])
+
+V = torch.tensor([
+    [1.0, 0.0],
+    [0.0, 2.0],
+    [2.0, 1.0]
+])
+
+# Add batch and head dimensions
+Q = Q.unsqueeze(0).unsqueeze(0)
+K = K.unsqueeze(0).unsqueeze(0)
+V = V.unsqueeze(0).unsqueeze(0)
+
+# Calculate attention
+output, weights = scaled_dot_product_attention(Q, K, V)
+
+print("Attention Weights:")
+print(weights[0, 0])
+
+print("\nFinal Output:")
+print(output[0, 0])
+
+# Visualize attention weights
+tokens = ["Cats", "chase", "mice"]
+
+attention = weights[0, 0].detach().numpy()
+
+plt.figure(figsize=(7, 5))
+
+sns.heatmap(
+    attention,
+    annot=True,
+    fmt=".2f",
+    cmap="Blues",
+    xticklabels=tokens,
+    yticklabels=tokens,
+    vmin=0,
+    vmax=1
+)
+
+plt.xlabel("Key Tokens")
+plt.ylabel("Query Tokens")
+plt.title("Scaled Dot-Product Attention Weights")
+
+plt.tight_layout()
+plt.show()
+
+```
+<BlogImage src={Img4} alt="Heatmap visualizing scaled dot-product attention weights for the sentence 'Cats chase mice', showing how each query token distributes attention across all three key tokens."  width={800} />
+In this heatmap:
+
+- Rows represent Query tokens.
+- Columns represent Key tokens.
+- Each cell represents an attention weight.
+- Darker cells indicate higher attention weights.
+
+For example, the first row shows how "Cats" distributes its attention across the three tokens.
+
+---
+
+## My Experience
+
+When I first started implementing self-attention, understanding the difference between Query, Key, and Value was confusing. All three are generated from the same input, so I initially struggled to understand why we needed three different representations.
+
+Working through the matrix multiplications helped me understand their individual roles. One thing I had to pay close attention to during implementation was tensor dimensions, especially transposing the Key matrix before calculating attention scores.
+
+Implementing the mechanism step by step made the mathematical equations much easier to connect with the actual PyTorch code.
+
+---
+
+## Key Takeaways
+
+- Self-attention allows every token to attend to other tokens in the same sequence.
+- Query, Key, and Value are three different learned projections of the same input representation.
+- Query-Key dot products calculate attention scores.
+- Scores are scaled by $\sqrt{d_k}$ before applying softmax.
+- Softmax converts attention scores into normalized attention weights.
+- The attention weights are multiplied by Value vectors to produce contextual representations.
+- Matrix multiplication makes attention computation suitable for parallel execution on GPUs.
+
+## What's Next?
+
+In **Part 3: Multi-Head Attention and Positional Encoding**, we will explore two important components of the Transformer architecture.
+
+So far, we have studied how a single attention mechanism calculates relationships between tokens. But what if a sentence contains multiple types of relationships?
+
+This brings us to **Multi-Head Attention**, which allows the Transformer to attend to different types of relationships simultaneously.
+
+We will also explore **Positional Encoding**, which provides information about the positions of tokens in a sequence.
+
+In the next part, we will understand both concepts mathematically and implement them using PyTorch.
+
+If this article was useful, follow along for the next part. Feel free to leave questions or corrections in the comments.
+
+
+## References
+
+1. Vaswani et al., [Attention Is All You Need (2017)](https://arxiv.org/abs/1706.03762).
+2. Jay Alammar, [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/).
+3. Harvard NLP, [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/).
+4. PyTorch, [torch.matmul Documentation](https://docs.pytorch.org/docs/stable/generated/torch.matmul.html).
+5. PyTorch, [Softmax Documentation](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.softmax.html).
+
+
+
