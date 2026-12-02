@@ -1,0 +1,323 @@
+---
+title: "Reproducing “Attention Is All You Need” from Scratch (Part 3): Multi-Head Attention and Positional Encoding"
+description: "Learn how multi-head attention gives a Transformer several views of the same sentence, and how positional encoding injects word order. Understand the shapes, the math, and the PyTorch code behind both."
+pubDate: "2026-12-05"
+tags: ["Machine Learning", "Deep Learning", "Transformers", "Multi-Head Attention", "Positional Encoding", "PyTorch", "NLP"]
+---
+import BlogImage from "../../components/BlogImage.astro";
+import Img1 from "../../assets/blog/Attention Is All You Need Part 3/p3_fig1_multihead_views.png";
+import Img2 from "../../assets/blog/Attention Is All You Need Part 3/p3_fig2_multihead_pipeline.png";
+import Img3 from "../../assets/blog/Attention Is All You Need Part 3/p3_fig3_causal_mask.png";
+import Img4 from "../../assets/blog/Attention Is All You Need Part 3/p3_fig4_why_position.png";
+import Img5 from "../../assets/blog/Attention Is All You Need Part 3/p3_fig5_positional_encoding.png";
+import Img6 from "../../assets/blog/Attention Is All You Need Part 3/code_1.png";
+import Img7 from "../../assets/blog/Attention Is All You Need Part 3/code_2.png";
+
+## Introduction
+In Part 2, we built self-attention: every word looks at every other word and gets a context-aware vector. That is powerful, but it leaves two gaps:
+
+1. **One attention gives one view.** A word can relate to its neighbors in several ways at once, and a single set of attention weights has to blend them all into one average.
+2. **Attention has no sense of order.** It treats a sentence like a bag of words, so “dog bites man” and “man bites dog” look the same to it.
+
+This post closes both gaps. **Multi-head attention** gives the model several views at once, and **positional encoding** tells it where each word sits. By the end, you will understand both ideas and have the PyTorch code for each.
+
+## Part A: Multi-Head Attention
+
+### Why one head is not enough
+
+Take our earlier sentence:
+> “The animal didn’t cross the road because it was too tired.”
+
+The word “it” needs several kinds of information at once: who it refers to (*animal*), what is being said about it (*tired*), and what action is involved (*cross*). A single attention head produces one weight per word, so these needs compete inside one averaged result.
+
+Multi-head attention runs several attention computations **in parallel**, each with its own learned projections. Each head can focus on a different pattern, and the results are combined afterwards.
+
+One honest note: heads are not guaranteed to specialize in neat, human-readable roles. The paper’s visualizations show some heads that clearly follow long-distance links, while many others are harder to interpret. The benefit is extra capacity and diversity, not a promise of tidy specialization.
+
+<BlogImage src={Img1} alt="Three attention heads looking at the same word 'it' in the sentence 'The animal didn't cross the road because it was too tired', each focusing on different words with illustrative attention weights." width={800} />
+
+### The idea: split, attend, merge
+
+The paper uses **h = 8** heads with **d_model = 512**, so each head works in a smaller space of size **d_k = 512 / 8 = 64**:
+
+1. **Project** the input into queries, keys, and values.
+2. **Split** each of them into smaller pieces, one per head.
+3. **Attend:** run scaled dot-product attention in every head, in parallel.
+4. **Concatenate** the h outputs back into one vector of size d_model.
+5. **Mix** them with a final linear layer, W_O.
+
+In the paper’s notation:
+
+$$
+\operatorname{MultiHead}(Q, K, V) = \operatorname{Concat}(\text{head}_1, \ldots, \text{head}_h)\, W_O
+$$
+
+$$
+\text{head}_i = \operatorname{Attention}(Q W_i^Q,\; K W_i^K,\; V W_i^V)
+$$
+
+Because each head is smaller, the total cost is similar to a single head working at full size. You get several views for roughly the same compute.
+
+<BlogImage src={Img2} alt="Diagram of multi-head attention: the input is projected into Q, K and V, split into 8 heads that run attention in parallel, concatenated, and mixed with a final linear layer W_O, with the tensor shape shown at every stage." width={800} />
+
+### Shapes, step by step
+
+Most bugs in attention code are shape bugs, so it helps to track them. Here B is the batch size and S is the sequence length:
+
+| **Step** | **Operation** | **Tensor Shape** |
+|:--|:--|:--:|
+| Input | Input embeddings | `(B, S, 512)` |
+| Linear Projection | Generate Q, K, V | `(B, S, 512)` |
+| Head Splitting | Reshape into 8 heads | `(B, S, 8, 64)` |
+| Head Transposition | `transpose(1, 2)` | `(B, 8, S, 64)` |
+| Attention Scores | `QKᵀ / √64` | `(B, 8, S, S)` |
+| Attention Weights | `softmax(scores)` | `(B, 8, S, S)` |
+| Weighted Sum | `Attention × V` | `(B, 8, S, 64)` |
+| Head Concatenation | Transpose and reshape | `(B, S, 512)` |
+| Output Projection | Multiply by `W_O` | `(B, S, 512)` |
+
+Notice that the input and output shapes match. That lets us stack many of these layers.
+
+### Code
+
+Here is the full module. It reuses the scaled dot-product idea from Part 2. The screenshots show the code in two halves, and the text version below is there for copy-paste:
+
+<BlogImage src={Img6} alt="PyTorch code for the MultiHeadAttention class: the constructor with four linear layers W_Q, W_K, W_V and W_O, and the static attention function computing scaled dot-product attention." width={800} />
+<BlogImage src={Img7} alt="PyTorch code for the MultiHeadAttention forward method: project, split into heads, attend, concatenate with transpose and contiguous, then apply W_O." width={800} />
+
+```python
+import math
+import torch
+import torch.nn as nn
+
+
+class MultiHeadAttention(nn.Module):
+    def __init__(self, d_model: int, h: int, dropout: float):
+        super().__init__()
+        assert d_model % h == 0, "d_model must be divisible by h"
+        self.d_model = d_model
+        self.h = h
+        self.d_k = d_model // h
+
+        self.w_q = nn.Linear(d_model, d_model)   # W_Q for all heads at once
+        self.w_k = nn.Linear(d_model, d_model)   # W_K
+        self.w_v = nn.Linear(d_model, d_model)   # W_V
+        self.w_o = nn.Linear(d_model, d_model)   # W_O
+        self.dropout = nn.Dropout(dropout)
+        self.attention_scores = None             # stored for plotting later
+
+    @staticmethod
+    def attention(query, key, value, mask, dropout):
+        d_k = query.shape[-1]
+        # (B, h, S, d_k) @ (B, h, d_k, S) -> (B, h, S, S)
+        scores = (query @ key.transpose(-2, -1)) / math.sqrt(d_k)
+        if mask is not None:
+            scores = scores.masked_fill(mask == 0, -1e9)
+        weights = scores.softmax(dim=-1)
+        if dropout is not None:
+            weights = dropout(weights)
+        return weights @ value, weights          # (B, h, S, d_k), (B, h, S, S)
+
+    def forward(self, q, k, v, mask):
+        # 1. Project: (B, S, d_model) -> (B, S, d_model)
+        query, key, value = self.w_q(q), self.w_k(k), self.w_v(v)
+
+        # 2. Split into heads: (B, S, d_model) -> (B, S, h, d_k) -> (B, h, S, d_k)
+        B = query.shape[0]
+        query = query.view(B, -1, self.h, self.d_k).transpose(1, 2)
+        key   = key.view(B, -1, self.h, self.d_k).transpose(1, 2)
+        value = value.view(B, -1, self.h, self.d_k).transpose(1, 2)
+
+        # 3. Attend in every head in parallel
+        x, self.attention_scores = self.attention(query, key, value, mask, self.dropout)
+
+        # 4. Concatenate heads: (B, h, S, d_k) -> (B, S, h, d_k) -> (B, S, d_model)
+        x = x.transpose(1, 2).contiguous().view(B, -1, self.h * self.d_k)
+
+        # 5. Mix with W_O
+        return self.w_o(x)
+```
+
+A few details worth knowing:
+
+- **One big Linear instead of h small ones.** A single `nn.Linear(d_model, d_model)` followed by a reshape is equivalent to h separate projections, and much faster.
+- **`.contiguous()`** is needed after `transpose` because `view` requires the tensor to be laid out contiguously in memory. Forgetting it is a classic error.
+- **Parameters:** the four linear layers add up to 4 × (512 × 512 + 512) = 1,050,624 parameters per attention block.
+- **`self.attention_scores`** stores the weights so we can plot them later.
+
+### Where attention appears in the Transformer
+
+The same module is used in three places, and only the inputs and the mask change:
+
+| **Attention Type** | **Queries (Q)** | **Keys (K) and Values (V)** | **Mask** |
+|:--|:--|:--|:--:|
+| Encoder Self-Attention | Source sequence | Source sequence | Padding |
+| Decoder Masked Self-Attention | Target sequence | Target sequence | Padding + Causal |
+| Decoder Cross-Attention | Decoder output | Encoder output | Source Padding |
+
+The **causal mask** stops a word from looking at future words, which would be cheating during training. For a sequence of length 4 it is a lower-triangular matrix:
+
+<BlogImage src={Img3} alt="The 4 by 4 causal mask as a lower-triangular matrix next to the resulting attention weights, showing that each word can only look at itself and earlier words." width={800} />
+
+Positions with a 0 are filled with a very large negative number before the softmax, so their weights become practically zero.
+
+```python
+def causal_mask(size):
+    # True where a word is allowed to look
+    return torch.triu(torch.ones(1, size, size), diagonal=1) == 0
+```
+
+### Sanity check
+
+```python
+mha = MultiHeadAttention(d_model=512, h=8, dropout=0.1)
+mha.eval()                                  # turn dropout off
+
+x = torch.randn(2, 10, 512)                 # batch of 2 sentences, 10 tokens each
+out = mha(x, x, x, None)
+
+print(out.shape)                            # torch.Size([2, 10, 512])
+print(mha.attention_scores.shape)           # torch.Size([2, 8, 10, 10])
+print(mha.attention_scores.sum(-1)[0, 0])   # every entry should be 1.0
+```
+
+If the output shape differs from the input shape, or the weights do not sum to 1, something is wrong in the reshaping.
+
+## Part B: Positional Encoding
+
+### Attention cannot see word order
+
+Self-attention compares words with each other, but nothing in the computation says *where* a word is. If you shuffle the input words, the outputs are simply shuffled in the same way. To the model, these two sentences would carry the same information:
+
+> “The dog bit the man”  vs.  “The man bit the dog”
+
+<BlogImage src={Img4} alt="Two sentences, 'The dog bit the man' and 'The man bit the dog', showing that adding a position vector to each word embedding makes dog@1 and dog@4 different model inputs." width={800} />
+
+An RNN gets word order for free because it reads one word at a time. The Transformer reads everything at once, so we must inject position information ourselves.
+
+### The idea
+
+For every position, create a vector of size d_model that identifies that position, and **add it to the word embedding**. The model then sees “this word, at this place”.
+
+A simple counter (0, 1, 2, 3, ...) does not work well: the numbers grow without limit, and they say nothing about how positions relate to each other. The paper uses **sine and cosine waves of different frequencies** instead.
+
+### Sinusoidal encoding
+
+For position *pos* and dimension index *i*:
+
+$$
+PE_{(pos,\,2i)} = \sin\!\left(\frac{pos}{10000^{2i / d_{\text{model}}}}\right)
+$$
+
+$$
+PE_{(pos,\,2i+1)} = \cos\!\left(\frac{pos}{10000^{2i / d_{\text{model}}}}\right)
+$$
+
+A good way to picture it is a set of clock hands that turn at different speeds. The first dimensions rotate quickly, so they separate neighboring positions. The later dimensions rotate slowly, so they tell apart far-away positions. Together, each position gets a unique pattern, much like the digits of a counter.
+
+The paper chose this form for two reasons:
+
+- For any fixed offset k, the encoding at position pos + k is a linear function of the encoding at pos. This may make it easy for the model to learn to attend by **relative position**.
+- It may let the model handle sequences longer than those seen in training.
+
+The authors also tried learned position embeddings and found nearly identical results, so either choice works.
+
+### A tiny example
+
+Take d_model = 4. The two frequencies are 1 and 1/100 (because 10000^(2/4) = 100). The values for the first four positions are:
+
+| **Position** | **Dim 0** | **Dim 1** | **Dim 2** | **Dim 3** |
+|:--:|:--:|:--:|:--:|:--:|
+| | sin (fast) | cos (fast) | sin (slow) | cos (slow) |
+| 0 | `0.000` | `1.000` | `0.000` | `1.000` |
+| 1 | `0.841` | `0.540` | `0.010` | `1.000` |
+| 2 | `0.909` | `-0.416` | `0.020` | `1.000` |
+| 3 | `0.141` | `-0.990` | `0.030` | `1.000` |
+
+The fast dimensions change a lot from one position to the next, while the slow ones barely move. Every row is different, which is exactly what we need.
+
+### Code
+
+```python
+class PositionalEncoding(nn.Module):
+    def __init__(self, d_model: int, seq_len: int, dropout: float):
+        super().__init__()
+        self.dropout = nn.Dropout(dropout)
+
+        pe = torch.zeros(seq_len, d_model)                           # (seq_len, d_model)
+        position = torch.arange(0, seq_len, dtype=torch.float).unsqueeze(1)   # (seq_len, 1)
+
+        # 1 / 10000^(2i / d_model), computed in log-space for numerical stability
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model)
+        )
+
+        pe[:, 0::2] = torch.sin(position * div_term)                 # even dimensions
+        pe[:, 1::2] = torch.cos(position * div_term)                 # odd dimensions
+
+        pe = pe.unsqueeze(0)                                         # (1, seq_len, d_model)
+        self.register_buffer('pe', pe)                               # saved, but not trained
+
+    def forward(self, x):
+        # x: (B, S, d_model); use only as many positions as the sentence has
+        x = x + self.pe[:, :x.shape[1], :].requires_grad_(False)
+        return self.dropout(x)
+```
+
+Points to notice:
+
+- **`register_buffer`** stores the matrix with the model (it moves to the GPU and is saved in checkpoints) but it is **not a learnable parameter**.
+- **The log-space trick:** `exp(2i · (-ln 10000 / d_model))` equals `1 / 10000^(2i / d_model)`, but it avoids very large numbers.
+- **Dropout** is applied to the sum of embeddings and positional encodings, as in the paper (p = 0.1).
+- **`seq_len`** is the maximum length. In our project it is 100 tokens, so longer sentences must be filtered or truncated.
+
+You can verify the table above with this check:
+
+```python
+pe = PositionalEncoding(d_model=4, seq_len=100, dropout=0.0)
+print(pe.pe[0, :4])
+```
+
+To visualize the full matrix:
+
+```python
+import matplotlib.pyplot as plt
+
+pe = PositionalEncoding(d_model=128, seq_len=100, dropout=0.0).pe[0].numpy()
+plt.imshow(pe, cmap='RdBu')
+plt.xlabel('dimension'); plt.ylabel('position'); plt.colorbar()
+plt.show()
+```
+
+<BlogImage src={Img5} alt="Heatmap of the sinusoidal positional encoding matrix for 100 positions and 128 dimensions, next to the curves of three dimensions with fast, medium and slow frequencies." width={800} />
+
+### Putting it together: embedding plus position
+
+The input to the first encoder layer is built in two steps. First, look up the word embedding and scale it by √d_model, as in the paper. Then add the positional encoding:
+
+```python
+embed = InputEmbedding(d_model, vocab_size)           # embedding * sqrt(d_model)
+pos = PositionalEncoding(d_model, seq_len, dropout)
+
+x = pos(embed(tokens))                                # (B, S, d_model)
+```
+
+The encoder and the decoder each do this with their own embedding layer. The positional encoding has no learnable weights, so one module can serve both.
+
+## My Experience
+
+The first time I ran the multi-head module, I got a `view` error telling me the tensor was not contiguous. I had forgotten `.contiguous()` after `transpose`, and it took me a while to understand that `transpose` only changes how the data is read, not how it sits in memory. Later, a one-letter naming mismatch (a layer defined as `self.w_o` but called as `self.o`) only showed up at runtime. Positional encoding finally clicked when I plotted the heatmap: seeing the fast waves on the left and the slow ones on the right made the "clock hands" picture real. My advice is to print the shape after every line until you trust the module.
+
+
+## What’s Next
+
+We now have the attention and the position signal. In **Part 4**, we assemble the **encoder**: the feed-forward network, residual connections, and layer normalization, and then we stack them into a full encoder.
+
+
+## References
+
+1. Vaswani et al., [Attention Is All You Need (2017)](https://arxiv.org/abs/1706.03762).
+2. Harvard NLP, [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/).
+3. Jay Alammar, [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/).
+4. GeeksforGeeks, [Multi-Head Attention Mechanism](https://www.geeksforgeeks.org/nlp/multi-head-attention-mechanism/).
+5. DataCamp, [Self-Attention](https://www.datacamp.com/blog/self-attention).
