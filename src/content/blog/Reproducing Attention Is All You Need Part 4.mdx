@@ -1,0 +1,346 @@
+---
+title: "Reproducing “Attention Is All You Need” from Scratch (Part 4): The Encoder and the Decoder"
+description: "Build the rest of the Transformer in PyTorch: the feed-forward network, residual connections, layer normalization, the encoder, the decoder, and the full model, with sanity checks that catch the silent shared-weights bug."
+pubDate: "2026-12-08"
+tags: ["Machine Learning", "Deep Learning", "Transformers", "Encoder-Decoder", "PyTorch", "NLP"]
+---
+import BlogImage from "../../components/BlogImage.astro";
+import Img1 from "../../assets/blog/Attention Is All You Need Part 4/p4_fig8_architecture_code_map.png";
+import Img2 from "../../assets/blog/Attention Is All You Need Part 4/p4_fig1_encoder_layer.png";
+import Img3 from "../../assets/blog/Post Vs pre ln/post vs pre ln.png";
+import Img4 from "../../assets/blog/Attention Is All You Need Part 4/4_fig3_feed_forward.png";
+import Img5 from "../../assets/blog/Attention Is All You Need Part 4/p4_fig4_residual_layernorm.png";
+import Img6 from "../../assets/blog/Attention Is All You Need Part 4/p4_right_shifted.png";
+
+*Feed-forward layers, residual connections, layer normalization, and the full Transformer in PyTorch*
+
+## Introduction
+
+So far, we have two key ingredients: **multi-head attention**, which lets words look at each other, and **positional encoding**, which tells the model where each word sits. But attention alone is not a full model. The Transformer also needs a few smaller pieces that make deep stacks trainable, and a way to assemble everything into an **encoder** and a **decoder**.
+
+In this post, we:
+
+1. Build the missing pieces: the feed-forward network, residual connections, and layer normalization.
+2. Stack them into the **encoder**, which reads the source sentence.
+3. Build the **decoder**, which writes the translation one word at a time.
+4. Assemble the complete Transformer and check that it works.
+
+<BlogImage src={Img1} alt="The full Transformer architecture with the class name of every block in the code (InputEmbedding, MultiHeadAttention, FeedForward, ResidualConnection, ProjectionLayer) and the encode, decode and projection steps."  length = {50} width={400}  />
+
+## Part A: The Encoder
+
+### The big picture
+
+The encoder is a stack of **N identical layers** (N = 6 in the paper). Each layer has two sublayers:
+
+1. **Multi-head self-attention**, where every source word looks at every other source word.
+2. **A position-wise feed-forward network**, which processes each word on its own.
+
+Each sublayer is wrapped with a **residual connection** and **layer normalization**. The input and output of every layer have the same shape, (B, S, d_model), which is why the layers can be stacked.
+
+<BlogImage src={Img2} alt="Inside one encoder layer: LayerNorm, multi-head self-attention, dropout and a residual connection, then LayerNorm, feed-forward network, dropout and a residual connection, next to the full stack of N encoder layers."  length = {50} width={400} />
+
+### The feed-forward network
+
+Attention lets words *communicate*. The feed-forward network lets each word *think* about what it has gathered. It applies the same small two-layer network to every position separately:
+
+$$
+\operatorname{FFN}(x) = \max(0,\; x W_1 + b_1)\, W_2 + b_2
+$$
+
+The first layer expands each vector from d_model = 512 to d_ff = 2048, a ReLU keeps the positive values, and the second layer shrinks it back to 512. All positions in a layer share the same weights, and different layers have different weights.
+
+Function in implementation code:
+
+<BlogImage src={Img4} alt="The feed-forward network applied to each word separately: 512 numbers expand to 2048, then shrink back to 512, with the same weights for every word, and a bar showing it holds about two-thirds of a layer's parameters." width={800} />
+
+This block is bigger than it looks. With the paper’s sizes it has about 2.1 million parameters, roughly two-thirds of each encoder layer’s parameters (attention has about 1.05 million).
+
+
+
+### Residual connections
+
+A residual connection adds a sublayer’s input to its output:
+
+$$
+\text{output} = x + \operatorname{Sublayer}(x)
+$$
+
+This helps in two ways. The sublayer only needs to learn a *change* to the input rather than rebuild it, and gradients get a direct shortcut backward through the network, which makes deep stacks much easier to train. It also explains why every sublayer must output the same size as its input.
+
+<BlogImage src={Img5} alt="Residual connections code " width={800} />
+
+### Layer normalization
+
+As numbers pass through many layers, their scale can drift and make training unstable. **Layer normalization** fixes this by standardizing each word’s vector across its features (mean 0, standard deviation 1), and then applying a learnable scale and shift:
+
+$$
+\operatorname{LayerNorm}(x) = \alpha \cdot \frac{x - \text{mean}}{\text{std} + \epsilon} + \text{bias}
+$$
+
+Unlike batch normalization, the statistics are computed **per word**, so the result does not depend on the batch size or the sentence length.
+
+```python
+class LayerNormalization(nn.Module):
+    def __init__(self, eps: float = 1e-6):
+        super().__init__()
+        self.eps = eps
+        self.alpha = nn.Parameter(torch.ones(1))    # learnable scale
+        self.bias = nn.Parameter(torch.zeros(1))    # learnable shift
+
+    def forward(self, x):
+        mean = x.mean(dim=-1, keepdim=True)         # statistics per word
+        std = x.std(dim=-1, keepdim=True)
+        return self.alpha * (x - mean) / (std + self.eps) + self.bias
+```
+
+
+### Pre-norm vs. post-norm
+
+There are two ways to combine these pieces, and they are easy to mix up:
+
+You can see this blog for full picture of it: https://blog.madanbelbase.com.np/blog/pre-ln-vs-post-ln-in-transformers-why-the-original-transformer-normalized-after-the-residual/
+
+{/* TODO: replace [blog link] with the link to the Pre-LN vs. Post-LN post */}
+
+<BlogImage src={Img3} alt="Post-norm (the original paper) and pre-norm (used in this series) side by side, showing where LayerNorm sits relative to the sublayer, dropout and the skip connection." width={800} />
+
+A note on `LayerNormalization`: ours learns a single scale and a single shift. PyTorch’s `nn.LayerNorm` learns one of each per feature (d_model values), which is slightly more expressive. Both work, and you can swap in `nn.LayerNorm(d_model)` if you prefer.
+
+Now the encoder block and the encoder stack:
+
+```python
+class EncoderBlock(nn.Module):
+    def __init__(self, self_attention, feed_forward, dropout: float):
+        super().__init__()
+        self.self_attention = self_attention
+        self.feed_forward = feed_forward
+        self.residual1 = ResidualConnection(dropout)
+        self.residual2 = ResidualConnection(dropout)
+
+    def forward(self, x, src_mask):
+        # queries, keys and values all come from x: self-attention
+        x = self.residual1(x, lambda x: self.self_attention(x, x, x, src_mask))
+        x = self.residual2(x, self.feed_forward)
+        return x
+
+
+class Encoder(nn.Module):
+    def __init__(self, layers: nn.ModuleList):
+        super().__init__()
+        self.layers = layers
+        self.norm = LayerNormalization()            # final norm (needed for pre-norm)
+
+    def forward(self, x, src_mask):
+        for layer in self.layers:
+            x = layer(x, src_mask)
+        return self.norm(x)
+```
+
+### A common mistake: sharing weights between layers
+
+When you stack N layers, each one must get its **own** attention and feed-forward modules. The tempting shortcut is to create them once and pass the same objects to every layer:
+
+```python
+# WRONG: one set of weights reused by all layers
+attn = MultiHeadAttention(d_model, h, dropout)
+ffn = FeedForward(d_model, d_ff, dropout)
+layers = [EncoderBlock(attn, ffn, dropout) for _ in range(N)]
+```
+
+This runs without any error, and the model even trains, but it is effectively **one layer applied N times**. The fix is to create new modules inside the loop (see the builder at the end of this post). It is the kind of bug that never crashes, so you need to check for it on purpose. We show how below.
+
+## Part B: The Decoder
+
+### What is different
+
+The decoder has the same stack-of-layers structure, but each layer has **three** sublayers instead of two:
+
+1. **Masked multi-head self-attention** over the words generated so far.
+2. **Multi-head cross-attention** over the encoder’s output.
+3. **A feed-forward network**, exactly as in the encoder.
+
+### Masked self-attention
+
+When the decoder predicts the next word, it must not see the words that come after it. During training we feed the whole target sentence at once, so we hide the future with the **causal mask** from Part 3 (the lower-triangular matrix). This is called *teacher forcing*: the decoder always sees the correct previous words, and all positions are trained in parallel.
+
+At inference time, there is no target yet, so the decoder generates one word at a time and feeds each new word back in.
+
+<BlogImage src={Img1} alt="Inside one decoder layer: masked self-attention, cross-attention and a feed-forward network, each followed by a residual connection, with the encoder output feeding the keys and values of the cross-attention." width={800} />
+
+### Cross-attention
+
+This is where the source sentence enters the decoder. The module is the same multi-head attention, but with a different source for each input:
+
+- **Queries** come from the decoder (what it is trying to write next).
+- **Keys and values** come from the encoder output (what the source sentence says).
+
+If this sounds familiar, it should: it is the attention mechanism from Part 1 (Bahdanau and Luong), where the decoder looks back at the source words. The Transformer keeps that idea and builds everything else around it.
+
+### Inputs and labels: shifted right
+
+The decoder input is the target sentence **shifted right** by one position, starting with a start token. The labels are the same sentence shifted the other way, ending with an end token. At every position, the model predicts the *next* word. For the English sentence “I eat rice” and the Nepali target “म भात खान्छु”:
+
+| Position | Decoder input | Label (what the model must predict) |
+|---|---|---|
+| 0 | `<bos>` | म |
+| 1 | म | भात |
+| 2 | भात | खान्छु |
+| 3 | खान्छु | `<eos>` |
+
+The real model works on subword tokens rather than whole words, but the idea is the same.
+
+<BlogImage src={Img6} alt="Shifted-right training for the Nepali sentence: the decoder input starts with a start token, the label ends with an end token, and each position predicts the next word while seeing only earlier words." width={800} />
+
+### Code
+
+```python
+class DecoderBlock(nn.Module):
+    def __init__(self, self_attention, cross_attention, feed_forward, dropout: float):
+        super().__init__()
+        self.self_attention = self_attention
+        self.cross_attention = cross_attention
+        self.feed_forward = feed_forward
+        self.residual1 = ResidualConnection(dropout)
+        self.residual2 = ResidualConnection(dropout)
+        self.residual3 = ResidualConnection(dropout)
+
+    def forward(self, x, encoder_output, tgt_mask, src_mask):
+        # 1) masked self-attention over the target so far
+        x = self.residual1(x, lambda x: self.self_attention(x, x, x, tgt_mask))
+        # 2) cross-attention: queries from the decoder, keys/values from the encoder
+        x = self.residual2(x, lambda x: self.cross_attention(x, encoder_output, encoder_output, src_mask))
+        # 3) feed-forward
+        x = self.residual3(x, self.feed_forward)
+        return x
+
+
+class Decoder(nn.Module):
+    def __init__(self, layers: nn.ModuleList):
+        super().__init__()
+        self.layers = layers
+        self.norm = LayerNormalization()
+
+    def forward(self, x, encoder_output, tgt_mask, src_mask):
+        for layer in self.layers:
+            x = layer(x, encoder_output, tgt_mask, src_mask)
+        return self.norm(x)
+
+
+class ProjectionLayer(nn.Module):
+    def __init__(self, d_model: int, vocab_size: int):
+        super().__init__()
+        self.proj = nn.Linear(d_model, vocab_size)
+
+    def forward(self, x):
+        # (B, T, d_model) -> (B, T, vocab_size): log-probabilities of the next word
+        return torch.log_softmax(self.proj(x), dim=-1)
+```
+
+The **projection layer** turns each decoder vector into a score for every word in the vocabulary. We return log-probabilities, so the loss must be one that expects them (for example, negative log-likelihood), not `CrossEntropyLoss`, which would apply softmax a second time. We build that loss in the training post.
+
+## Assembling the Transformer
+
+Now we connect everything. The model exposes three steps, which we will reuse for training and for translation:
+
+```python
+class Transformer(nn.Module):
+    def __init__(self, encoder, decoder, src_embedding, tgt_embedding,
+                 positional_encoding, projection_layer):
+        super().__init__()
+        self.encoder = encoder
+        self.decoder = decoder
+        self.src_embedding = src_embedding
+        self.tgt_embedding = tgt_embedding
+        self.positional_encoding = positional_encoding
+        self.projection_layer = projection_layer
+
+    def encode(self, src, src_mask):
+        x = self.positional_encoding(self.src_embedding(src))
+        return self.encoder(x, src_mask)
+
+    def decode(self, tgt, encoder_output, tgt_mask, src_mask):
+        x = self.positional_encoding(self.tgt_embedding(tgt))
+        return self.decoder(x, encoder_output, tgt_mask, src_mask)
+
+    def projection(self, x):
+        return self.projection_layer(x)
+```
+
+The builder creates **fresh modules for every layer**, which avoids the shared-weights mistake, and applies Xavier initialization to the weight matrices:
+
+```python
+def create_transformer_model(src_vocab_size, tgt_vocab_size, d_model=512, d_ff=2048,
+                             num_layers=6, h=8, dropout=0.1, seq_len=100):
+    src_embedding = InputEmbedding(d_model, src_vocab_size)
+    tgt_embedding = InputEmbedding(d_model, tgt_vocab_size)
+    positional_encoding = PositionalEncoding(d_model, seq_len, dropout)
+
+    # a NEW attention and feed-forward module for every layer
+    encoder_blocks = nn.ModuleList([
+        EncoderBlock(MultiHeadAttention(d_model, h, dropout),
+                     FeedForward(d_model, d_ff, dropout), dropout)
+        for _ in range(num_layers)
+    ])
+    decoder_blocks = nn.ModuleList([
+        DecoderBlock(MultiHeadAttention(d_model, h, dropout),
+                     MultiHeadAttention(d_model, h, dropout),
+                     FeedForward(d_model, d_ff, dropout), dropout)
+        for _ in range(num_layers)
+    ])
+
+    model = Transformer(Encoder(encoder_blocks), Decoder(decoder_blocks),
+                        src_embedding, tgt_embedding, positional_encoding,
+                        ProjectionLayer(d_model, tgt_vocab_size))
+
+    for p in model.parameters():
+        if p.dim() > 1:
+            nn.init.xavier_uniform_(p)
+    return model
+```
+
+### Sanity checks
+
+Run these three checks before training anything:
+
+```python
+model = create_transformer_model(16000, 16000, d_model=256, d_ff=1024,
+                                 num_layers=3, h=4, dropout=0.1, seq_len=100)
+
+# 1) Shapes
+src = torch.randint(0, 16000, (2, 12))
+tgt = torch.randint(0, 16000, (2, 9))
+tgt_mask = torch.triu(torch.ones(1, 9, 9), diagonal=1) == 0
+
+enc = model.encode(src, None)
+dec = model.decode(tgt, enc, tgt_mask, None)
+out = model.projection(dec)
+print(enc.shape, dec.shape, out.shape)
+# torch.Size([2, 12, 256]) torch.Size([2, 9, 256]) torch.Size([2, 9, 16000])
+
+# 2) Layers must NOT share weights
+l0, l1 = model.encoder.layers[0], model.encoder.layers[1]
+print(l0.self_attention is l1.self_attention)                        # False
+print(l0.self_attention.w_q.weight.data_ptr()
+      != l1.self_attention.w_q.weight.data_ptr())                    # True
+
+# 3) Parameter count
+print(sum(p.numel() for p in model.parameters()))
+```
+
+For this configuration, the parameter count should be **17,825,954**. If you see **13,355,938** instead, your layers are sharing weights: that is the count of the buggy version, because attention and feed-forward weights are counted only once. It is a quick way to catch the mistake.
+
+
+## What’s Next
+
+The model is complete. In **Part 5**, we put it to work: building the tokenizer and dataset for **English-to-Nepali translation**, then writing the training loop with label smoothing and the learning-rate warmup from the paper, and evaluating with BLEU and chrF.
+
+Code:https://github.com/MadanBelbase/Attention-is-all-you-need-paper-implemenation. If this was useful, follow along for the next part, and feel free to leave questions or corrections in the comments.
+
+## References
+
+1. Vaswani et al., [Attention Is All You Need (2017)](https://arxiv.org/abs/1706.03762).
+2. Ba, Kiros, and Hinton, *Layer Normalization* (2016).
+3. He et al., *Deep Residual Learning for Image Recognition* (2015).
+4. Harvard NLP, [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/).
+5. Jay Alammar, [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/).
