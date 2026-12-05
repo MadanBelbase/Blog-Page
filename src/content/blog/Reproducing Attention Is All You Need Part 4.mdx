@@ -12,33 +12,31 @@ import Img4 from "../../assets/blog/Attention Is All You Need Part 4/4_fig3_feed
 import Img5 from "../../assets/blog/Attention Is All You Need Part 4/p4_fig4_residual_layernorm.png";
 import Img6 from "../../assets/blog/Attention Is All You Need Part 4/p4_right_shifted.png";
 
-*Feed-forward layers, residual connections, layer normalization, and the full Transformer in PyTorch*
 
-## Introduction
+In the previous blogs, we explored self-attention, multi-head attention, and positional encoding. These components allow words to look at each other and tell the model where each word sits in a sentence. But are these components enough to build the complete Transformer model? Not yet.
 
-So far, we have two key ingredients: **multi-head attention**, which lets words look at each other, and **positional encoding**, which tells the model where each word sits. But attention alone is not a full model. The Transformer also needs a few smaller pieces that make deep stacks trainable, and a way to assemble everything into an **encoder** and a **decoder**.
+To bring everything together, the Transformer architecture has two important parts: the encoder and the decoder. Before building them, we need to understand a few more components that make the architecture work.
 
-In this post, we:
-
-1. Build the missing pieces: the feed-forward network, residual connections, and layer normalization.
-2. Stack them into the **encoder**, which reads the source sentence.
-3. Build the **decoder**, which writes the translation one word at a time.
-4. Assemble the complete Transformer and check that it works.
 
 <BlogImage src={Img1} alt="The full Transformer architecture with the class name of every block in the code (InputEmbedding, MultiHeadAttention, FeedForward, ResidualConnection, ProjectionLayer) and the encode, decode and projection steps."  length = {50} width={400}  />
 
-## Part A: The Encoder
+In this post, we will:
 
-### The big picture
+1. First, build the remaining components: the feed-forward network, residual connections, and layer normalization.
 
-The encoder is a stack of **N identical layers** (N = 6 in the paper). Each layer has two sublayers:
+2. Use these components along with what we have already built to construct the encoder and decoder.
 
-1. **Multi-head self-attention**, where every source word looks at every other source word.
-2. **A position-wise feed-forward network**, which processes each word on its own.
+3. Finally, connect the encoder and decoder to see how the complete Transformer architecture works.
 
-Each sublayer is wrapped with a **residual connection** and **layer normalization**. The input and output of every layer have the same shape, (B, S, d_model), which is why the layers can be stacked.
+Now that we have explored the individual components, let's start putting them together. We will begin with the encoder.
+## Encoder
+
+
+The encoder consists of N identical layers (N = 6 in the original paper). Each layer contains two major sublayers: Multi-Head Attention and the Feed-Forward Network. On top of each sublayer, there is an Add & Norm operation that combines residual connections with layer normalization, as shown in the figure below.
 
 <BlogImage src={Img2} alt="Inside one encoder layer: LayerNorm, multi-head self-attention, dropout and a residual connection, then LayerNorm, feed-forward network, dropout and a residual connection, next to the full stack of N encoder layers."  length = {50} width={400} />
+
+You might also notice that the input and output of every encoder layer have the same shape: (B, S, d_model). This is important because it allows us to stack multiple encoder layers one after another without changing the dimensions of the data.
 
 ### The feed-forward network
 
