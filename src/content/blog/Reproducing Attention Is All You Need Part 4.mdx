@@ -95,9 +95,7 @@ class LayerNormalization(nn.Module):
 
 ### Pre-norm vs. post-norm
 
-There are two ways to combine these pieces, and they are easy to mix up:
-
-You can see this blog for full picture of it: https://blog.madanbelbase.com.np/blog/pre-ln-vs-post-ln-in-transformers-why-the-original-transformer-normalized-after-the-residual/
+There are two ways to combine these pieces, and they are easy to mix up: You can see this blog for full picture of it: https://blog.madanbelbase.com.np/blog/pre-ln-vs-post-ln-in-transformers-why-the-original-transformer-normalized-after-the-residual/
 
 {/* TODO: replace [blog link] with the link to the Pre-LN vs. Post-LN post */}
 
@@ -148,15 +146,14 @@ layers = [EncoderBlock(attn, ffn, dropout) for _ in range(N)]
 
 This runs without any error, and the model even trains, but it is effectively **one layer applied N times**. The fix is to create new modules inside the loop (see the builder at the end of this post). It is the kind of bug that never crashes, so you need to check for it on purpose. We show how below.
 
-## Part B: The Decoder
+## Decoder
+The decoder has the same stack-of-layers structure, but each layer has three sublayers instead of two:
 
-### What is different
+1. Masked multi-head self-attention over the words generated so far.
 
-The decoder has the same stack-of-layers structure, but each layer has **three** sublayers instead of two:
+2. Multi-head cross-attention over the encoder's output.
 
-1. **Masked multi-head self-attention** over the words generated so far.
-2. **Multi-head cross-attention** over the encoder’s output.
-3. **A feed-forward network**, exactly as in the encoder.
+3. A feed-forward network, just like the one in the encoder.
 
 ### Masked self-attention
 
