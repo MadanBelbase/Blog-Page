@@ -16,6 +16,7 @@ import { siteNav as navLinks } from "../../lib/nav";
 
     <!-- Nav List -->
     <nav
+      aria-label="Main"
       class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]"
     >
       {
@@ -29,6 +30,7 @@ import { siteNav as navLinks } from "../../lib/nav";
           return (
             <a
               href={link.href}
+              aria-current={active ? "page" : undefined}
               class={`hover:text-[var(--text-color)] transition-colors ${active ? "text-[var(--text-color)] font-semibold border-b border-[var(--text-color)]" : ""}`}
             >
               {link.name}

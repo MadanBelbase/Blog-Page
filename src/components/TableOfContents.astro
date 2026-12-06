@@ -8,7 +8,8 @@ const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
 
 {items.length > 0 && (
   <nav aria-label="Table of contents">
-    <p class="sidebar-label">Contents</p>
+    <details class="toc-details" id="toc-details" open>
+    <summary class="sidebar-label">Contents</summary>
     <ul class="toc-list" id="toc-list">
       {items.map((h) => (
         <li>
@@ -22,6 +23,11 @@ const items = headings.filter((h) => h.depth === 2 || h.depth === 3);
         </li>
       ))}
     </ul>
+    </details>
+    <script is:inline>
+      // Phones: start collapsed so the article title is the first thing readers see
+      if (window.matchMedia('(max-width: 1023px)').matches) document.getElementById('toc-details')?.removeAttribute('open');
+    </script>
   </nav>
 )}
 

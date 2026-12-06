@@ -8,12 +8,13 @@ import { byNewest, getReadingTime } from '../../lib/utils';
 
 export async function getStaticPaths({ paginate }) {
   const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(byNewest);
-  return paginate(posts, { pageSize: 5 });
+  // Page 1 is /blog/ (index.astro) – skip /blog/1/ so there's no duplicate URL
+  return paginate(posts, { pageSize: 5 }).filter((p) => p.params.page !== '1');
 }
 const { page } = Astro.props;
 const pagePosts = page.data;
 ---
-<Layout title={`Blog - Page ${page.currentPage} - Madan Belbase`} description="Writing and essays on Machine Learning, Computer Vision, software, and technology.">
+<Layout title={`Blog – Page ${page.currentPage}`} description={`Page ${page.currentPage} of articles on Machine Learning, Computer Vision, software engineering and technology by Madan Belbase.`}>
   <TagList slot="sidebar" />
   <div class="stack">
     <PageHeader title="Blog" description="Writing, guides, and technical essays." />
@@ -25,6 +26,8 @@ const pagePosts = page.data;
           description={post.data.description}
           date={post.data.pubDate}
           readingTime={getReadingTime(post.body)}
+          viewsFor={post.slug}
+          linkTags
           tags={[...(post.data.categories ?? []), ...(post.data.tags ?? [])]}
         />
       ))}

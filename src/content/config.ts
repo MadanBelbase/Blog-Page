@@ -6,6 +6,10 @@ const blog = defineCollection({
     title: z.string(),
     description: z.string(),
     pubDate: z.union([z.date(), z.string().transform(str => new Date(str))]),
+    /** Optional: set when you meaningfully edit a post (improves SEO freshness signals). */
+    updatedDate: z.union([z.date(), z.string().transform(str => new Date(str))]).optional(),
+    /** Optional: social share image, e.g. "/og/my-post.png" (file lives in /public). */
+    image: z.string().optional(),
     tags: z.array(z.string()).optional().default([]),
     categories: z.array(z.string()).optional().default([]),
     draft: z.boolean().optional().default(false),

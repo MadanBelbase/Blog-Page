@@ -1,0 +1,10 @@
+---
+import Icon from './Icon.astro';
+interface Props { slug: string; }
+const { slug } = Astro.props;
+---
+<button type="button" class="action-btn like-btn" data-like={slug} aria-pressed="false" aria-label="Like this article">
+  <Icon name="heart" size={18} />
+  <span class="like-label">Like</span>
+  <span class="action-count" data-like-count>–</span>
+</button>

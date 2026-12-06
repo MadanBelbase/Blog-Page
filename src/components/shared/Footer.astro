@@ -1,15 +1,23 @@
 ---
+import Icon from '../Icon.astro';
+import { site } from '../../lib/config';
 const currentYear = new Date().getFullYear();
 ---
 
-<footer class="mt-20 border-t border-[var(--border-color)] pt-6 pb-10 text-sm text-[var(--text-secondary)]">
+<footer class="site-footer">
+  <div class="site-stats" aria-label="Site statistics">
+    <span class="stat" data-stat title="Total page views">
+      <Icon name="eye" /> <span data-site-views>–</span> <span class="stat-label" data-unit data-one="page view" data-many="page views">page views</span>
+    </span>
+    <span class="stat" data-stat title="Unique visitors (counted once per browser)">
+      <Icon name="users" /> <span data-site-visitors>–</span> <span class="stat-label" data-unit data-one="visitor" data-many="visitors">visitors</span>
+    </span>
+  </div>
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-    <div>
-      &copy; {currentYear} Madan Belbase.
-    </div>
+    <div>&copy; {currentYear} {site.name}.</div>
     <div class="flex flex-wrap items-center gap-4">
-      <a href="https://github.com/madanbelbase" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--text-color)] transition-colors">GitHub</a>
-      <a href="https://www.linkedin.com/in/madan-belbase/" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--text-color)] transition-colors">LinkedIn</a>
+      <a href={site.author.github} target="_blank" rel="noopener noreferrer" class="hover:text-[var(--text-color)] transition-colors">GitHub</a>
+      <a href={site.author.linkedin} target="_blank" rel="noopener noreferrer" class="hover:text-[var(--text-color)] transition-colors">LinkedIn</a>
       <a href="mailto:madanbelbase927@gmail.com" class="hover:text-[var(--text-color)] transition-colors">Email</a>
       <a href="/rss.xml" class="hover:text-[var(--text-color)] transition-colors">RSS</a>
     </div>

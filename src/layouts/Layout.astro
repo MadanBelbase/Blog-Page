@@ -5,49 +5,127 @@ import Header from '../components/shared/Header.astro';
 import Footer from '../components/shared/Footer.astro';
 import ContactLinks from '../components/ContactLinks.astro';
 import SiteLinks from '../components/SiteLinks.astro';
+import { site, counters } from '../lib/config';
+import { trimDescription } from '../lib/utils';
 
 interface Props {
   title?: string;
   description?: string;
-  ogType?: string;
+  ogType?: 'website' | 'article';
+  /** Path in /public or absolute URL. Defaults to the site-wide share image. */
+  image?: string;
+  imageAlt?: string;
+  publishedTime?: Date | string;
+  modifiedTime?: Date | string;
+  tags?: string[];
+  noindex?: boolean;
+  /** Extra JSON-LD objects (BlogPosting, BreadcrumbList, …) */
+  jsonLd?: Record<string, unknown>[];
 }
 
-const { 
-  title = "Madan Belbase", 
-  description = "Madan Belbase - Personal Website and Minimalist Technical Blog/Notebook covering Machine Learning, AI, Computer Vision, and Software Engineering.",
-  ogType = "website"
+const {
+  title = site.name,
+  description = site.description,
+  ogType = 'website',
+  image = site.defaultOgImage,
+  imageAlt,
+  publishedTime,
+  modifiedTime,
+  tags = [],
+  noindex = false,
+  jsonLd = [],
 } = Astro.props;
 
-const canonicalURL = new URL(Astro.url.pathname, Astro.site || "https://madanbelbase.com.np");
+const siteURL = Astro.site ?? new URL(site.url);
+// "My Post | Madan Belbase" – but don't repeat the brand on the home page
+const fullTitle = title === site.name || title.includes(site.name) ? title : `${title} | ${site.name}`;
+const metaDescription = trimDescription(description);
+const canonicalURL = new URL(Astro.url.pathname, siteURL);
+const imageURL = new URL(image, siteURL).href;
+const iso = (d?: Date | string) => (d ? new Date(d).toISOString() : undefined);
+
+// Site-wide structured data
+const baseJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: site.name,
+    url: siteURL.href,
+    description: site.description,
+    inLanguage: site.language,
+    publisher: { '@type': 'Person', name: site.author.name, url: site.author.url },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: site.author.name,
+    url: site.author.url,
+    description: site.author.bio,
+    image: new URL('/profile.jpeg', siteURL).href,
+    sameAs: [site.author.github, site.author.linkedin],
+  },
+];
+// "<" escaped so a title can never close the script tag
+const ld = JSON.stringify([...baseJsonLd, ...jsonLd]).replace(/</g, '\\u003c');
+const clientConfig = JSON.stringify(counters).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
-<html lang="en" class="scroll-smooth">
+<html lang={site.language} class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="/DSCN3396.ico" />
     <meta name="generator" content={Astro.generator} />
-    
-    <!-- Canonical URL -->
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/DSCN3396.ico" />
+    <link rel="apple-touch-icon" href="/profile.jpeg" />
+
+    <!-- Primary SEO -->
+    <title>{fullTitle}</title>
+    <meta name="title" content={fullTitle} />
+    <meta name="description" content={metaDescription} />
+    <meta name="author" content={site.author.name} />
+    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'} />
     <link rel="canonical" href={canonicalURL} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="alternate" type="application/rss+xml" title={`${site.name} – RSS`} href="/rss.xml" />
+    {tags.length > 0 && <meta name="keywords" content={tags.join(', ')} />}
 
-    <!-- Primary Meta Tags -->
-    <title>{title}</title>
-    <meta name="title" content={title} />
-    <meta name="description" content={description} />
-
-    <!-- Open Graph / Facebook -->
+    <!-- Open Graph -->
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:locale" content={site.locale} />
     <meta property="og:type" content={ogType} />
-    <meta property="og:url" content={Astro.url} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalURL} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={metaDescription} />
+    <meta property="og:image" content={imageURL} />
+    <meta property="og:image:alt" content={imageAlt ?? fullTitle} />
+    {image === site.defaultOgImage && <meta property="og:image:width" content="1200" />}
+    {image === site.defaultOgImage && <meta property="og:image:height" content="630" />}
+    {ogType === 'article' && publishedTime && <meta property="article:published_time" content={iso(publishedTime)} />}
+    {ogType === 'article' && (modifiedTime ?? publishedTime) && <meta property="article:modified_time" content={iso(modifiedTime ?? publishedTime)} />}
+    {ogType === 'article' && <meta property="article:author" content={site.author.name} />}
+    {ogType === 'article' && tags.map((t) => <meta property="article:tag" content={t} />)}
 
-    <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content={Astro.url} />
-    <meta property="twitter:title" content={title} />
-    <meta property="twitter:description" content={description} />
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content={canonicalURL} />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={metaDescription} />
+    <meta name="twitter:image" content={imageURL} />
+    {site.twitterHandle && <meta name="twitter:creator" content={`@${site.twitterHandle}`} />}
+
+    <!-- Structured data -->
+    <script type="application/ld+json" is:inline set:html={ld} />
+
+    <!-- Fonts: preconnect + non-@import link = no render-blocking CSS chain -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    />
 
     <!-- Dark Mode FOUC Prevention Script -->
     <script is:inline>
@@ -60,27 +138,33 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || "https://madanbel
         }
         return 'light';
       })();
-    
+
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
       } else {
         document.documentElement.classList.remove('dark');
       }
     </script>
+    <script is:inline set:html={`window.__SITE__=${clientConfig};`} />
   </head>
   <body class="min-h-screen flex flex-col antialiased">
+    <a href="#main" class="skip-link">Skip to content</a>
+    <slot name="top" />
     <div class="page-container">
       <Header />
       <div class="page-layout">
         <aside class="page-sidebar">
           <slot name="sidebar"><SiteLinks /></slot>
-          <ContactLinks />
+          <div class="hide-mobile"><ContactLinks /></div>
         </aside>
-        <main class="page-main">
+        <main id="main" class="page-main">
           <slot />
         </main>
       </div>
       <Footer />
     </div>
+    <script>
+      import '../scripts/engage';
+    </script>
   </body>
 </html>

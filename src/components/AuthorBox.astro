@@ -1,0 +1,17 @@
+---
+import { Image } from 'astro:assets';
+import profile from '../assets/profile.jpeg';
+import { site } from '../lib/config';
+---
+<aside class="author-box" aria-label="About the author">
+  <Image src={profile} alt={site.author.name} width={96} height={96} class="author-avatar" loading="lazy" />
+  <div>
+    <p class="author-name">Written by <a href="/about/" rel="author">{site.author.name}</a></p>
+    <p class="author-bio">{site.author.bio}</p>
+    <p class="author-links">
+      <a href={site.author.github} target="_blank" rel="noopener noreferrer me">GitHub</a>
+      <a href={site.author.linkedin} target="_blank" rel="noopener noreferrer me">LinkedIn</a>
+      <a href="/rss.xml">Subscribe via RSS</a>
+    </p>
+  </div>
+</aside>

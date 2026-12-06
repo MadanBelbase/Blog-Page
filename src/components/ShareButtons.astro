@@ -1,0 +1,33 @@
+---
+import Icon from './Icon.astro';
+import { site } from '../lib/config';
+interface Props { title: string; description?: string; url: URL | string; }
+const { title, description = '', url } = Astro.props;
+const u = encodeURIComponent(url.toString());
+const t = encodeURIComponent(title);
+const via = site.twitterHandle ? `&via=${encodeURIComponent(site.twitterHandle)}` : '';
+const links = [
+  { name: 'X', href: `https://twitter.com/intent/tweet?text=${t}&url=${u}${via}` },
+  { name: 'LinkedIn', href: `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
+  { name: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${u}` },
+  { name: 'WhatsApp', href: `https://wa.me/?text=${t}%20${u}` },
+  { name: 'Reddit', href: `https://www.reddit.com/submit?url=${u}&title=${t}` },
+];
+---
+<div class="share-bar" role="group" aria-label="Share this article">
+  <span class="share-title">Share</span>
+  <button type="button" class="action-btn" data-share-native hidden data-title={title} data-text={description} data-url={url.toString()}>
+    <Icon name="share" /> <span class="share-label">Share…</span>
+  </button>
+  {links.map((l) => (
+    <a class="action-btn" href={l.href} target="_blank" rel="noopener noreferrer nofollow" aria-label={`Share on ${l.name}`}>
+      <span class="share-label">{l.name}</span>
+    </a>
+  ))}
+  <a class="action-btn" href={`mailto:?subject=${t}&body=${u}`} aria-label="Share by email">
+    <Icon name="mail" /> <span class="share-label">Email</span>
+  </a>
+  <button type="button" class="action-btn" data-share-copy data-url={url.toString()}>
+    <Icon name="link" /> <span class="share-label">Copy link</span>
+  </button>
+</div>

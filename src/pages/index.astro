@@ -15,7 +15,10 @@ const projects = (await getCollection('projects'))
   .sort((a, b) => (a.data.order || 99) - (b.data.order || 99))
   .slice(0, 3);
 ---
-<Layout title="Madan Belbase">
+<Layout
+  title="Madan Belbase – ML, Computer Vision & Software Engineering Blog"
+  description="Personal website and technical blog of Madan Belbase: in-depth tutorials on Machine Learning, Transformers, Computer Vision, Node.js, AWS and software engineering."
+>
   <div slot="sidebar" class="page-sidebar-inner">
     <Image src={profile} alt="Madan Belbase" width={192} height={192} class="sidebar-avatar" />
     <SiteLinks />
@@ -36,7 +39,7 @@ const projects = (await getCollection('projects'))
         <div class="list-items">
           {blogs.map((post) => (
             <ListItem href={`/blog/${post.slug}/`} title={post.data.title} description={post.data.description}
-              date={post.data.pubDate} readingTime={getReadingTime(post.body)} />
+              date={post.data.pubDate} readingTime={getReadingTime(post.body)} viewsFor={post.slug} />
           ))}
         </div>
       </section>

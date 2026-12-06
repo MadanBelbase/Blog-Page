@@ -1,19 +1,37 @@
 ---
-import { formatDate } from '../lib/utils';
+import { formatDate, slugify } from '../lib/utils';
+import Icon from './Icon.astro';
 interface Props {
   href: string; title: string; description?: string;
   date: string | Date; readingTime?: string; tags?: string[]; hashTags?: boolean;
+  /** Slug to show a live view count for (blog posts). */
+  viewsFor?: string;
+  /** Turn tag chips into links to /blog/tag/<tag>/ */
+  linkTags?: boolean;
 }
-const { href, title, description, date, readingTime, tags = [], hashTags = false } = Astro.props;
+const { href, title, description, date, readingTime, tags = [], hashTags = false, viewsFor, linkTags = false } = Astro.props;
+const uniqueTags = [...new Set(tags)];
 ---
 <article class="list-item">
   <div class="meta-row">
     <time datetime={new Date(date).toISOString()}>{formatDate(date)}</time>
-    {readingTime && <><span>&bull;</span><span>{readingTime}</span></>}
+    {readingTime && <><span aria-hidden="true">&bull;</span><span>{readingTime}</span></>}
+    {viewsFor && (
+      <>
+        <span aria-hidden="true">&bull;</span>
+        <span class="stat" data-stat><Icon name="eye" size={14} /> <span data-post-views={viewsFor}>–</span> <span data-unit data-one="view" data-many="views">views</span></span>
+      </>
+    )}
   </div>
   <h2 class="list-item-title"><a href={href} class="list-link">{title}</a></h2>
   {description && <p class="list-item-desc">{description}</p>}
-  {tags.length > 0 && (
-    <div class="chips">{tags.map((t) => <span class="chip">{hashTags ? `#${t}` : t}</span>)}</div>
+  {uniqueTags.length > 0 && (
+    <div class="chips">
+      {uniqueTags.map((t) =>
+        linkTags
+          ? <a class="chip" href={`/blog/tag/${slugify(t)}/`}>{hashTags ? `#${t}` : t}</a>
+          : <span class="chip">{hashTags ? `#${t}` : t}</span>
+      )}
+    </div>
   )}
 </article>

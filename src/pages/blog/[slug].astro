@@ -3,19 +3,29 @@ import { getCollection } from 'astro:content';
 import type { CollectionEntry } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import PageHeader from '../../components/PageHeader.astro';
-import { formatDate, getReadingTime } from '../../lib/utils';
 import TableOfContents from '../../components/TableOfContents.astro';
+import Icon from '../../components/Icon.astro';
+import LikeButton from '../../components/LikeButton.astro';
+import ShareButtons from '../../components/ShareButtons.astro';
+import AuthorBox from '../../components/AuthorBox.astro';
+import RelatedPosts from '../../components/RelatedPosts.astro';
+import Comments from '../../components/Comments.astro';
+import ReadingProgress from '../../components/ReadingProgress.astro';
+import { formatDate, getReadingTime, getWordCount, relatedPosts, slugify } from '../../lib/utils';
+import { site, giscus } from '../../lib/config';
+const commentsOn = Boolean(giscus.repoId && giscus.categoryId) || import.meta.env.DEV;
 
 export async function getStaticPaths() {
   const posts = await getCollection('blog', ({ data }) => !data.draft);
-  const sortedPosts = posts.sort((a, b) => 
+  const sortedPosts = posts.sort((a, b) =>
     new Date(b.data.pubDate).getTime() - new Date(a.data.pubDate).getTime()
   );
-  
+
   return sortedPosts.map((post, index) => ({
     params: { slug: post.slug },
-    props: { 
-      post, 
+    props: {
+      post,
+      related: relatedPosts(post, sortedPosts, 3),
       nextPost: index > 0 ? sortedPosts[index - 1] : null,
       prevPost: index < sortedPosts.length - 1 ? sortedPosts[index + 1] : null
     },
@@ -24,21 +34,62 @@ export async function getStaticPaths() {
 
 interface Props {
   post: CollectionEntry<'blog'>;
+  related: CollectionEntry<'blog'>[];
   nextPost: CollectionEntry<'blog'> | null;
   prevPost: CollectionEntry<'blog'> | null;
 }
 
-const { post, nextPost, prevPost } = Astro.props;
+const { post, related, nextPost, prevPost } = Astro.props;
 const { Content, headings } = await post.render();
 
 const formattedDate = formatDate(post.data.pubDate, 'long');
+const isoDate = new Date(post.data.pubDate).toISOString();
+const updated = post.data.updatedDate ? new Date(post.data.updatedDate) : undefined;
+const readingTime = getReadingTime(post.body);
+const canonical = new URL(`/blog/${post.slug}/`, Astro.site ?? site.url);
+const imageURL = new URL(post.data.image ?? site.defaultOgImage, Astro.site ?? site.url).href;
+const allTags = [...new Set([...(post.data.categories ?? []), ...(post.data.tags ?? [])])];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.data.title,
+    description: post.data.description,
+    image: imageURL,
+    datePublished: isoDate,
+    dateModified: (updated ?? new Date(post.data.pubDate)).toISOString(),
+    author: { '@type': 'Person', name: site.author.name, url: site.author.url },
+    publisher: { '@type': 'Person', name: site.author.name, url: site.author.url },
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonical.href },
+    keywords: allTags.join(', '),
+    wordCount: getWordCount(post.body),
+    inLanguage: site.language,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: new URL('/', Astro.site ?? site.url).href },
+      { '@type': 'ListItem', position: 2, name: 'Blog', item: new URL('/blog/', Astro.site ?? site.url).href },
+      { '@type': 'ListItem', position: 3, name: post.data.title, item: canonical.href },
+    ],
+  },
+];
 ---
 
-<Layout 
-  title={`${post.data.title} - Madan Belbase`} 
+<Layout
+  title={post.data.title}
   description={post.data.description}
   ogType="article"
+  image={post.data.image}
+  publishedTime={post.data.pubDate}
+  modifiedTime={updated}
+  tags={allTags}
+  jsonLd={jsonLd}
 >
+  <ReadingProgress slot="top" />
+
   <div slot="sidebar" class="page-sidebar-inner">
     <a href="/blog/" class="back-link">&larr; Back to Blog</a>
     <div class="sidebar-block"><TableOfContents headings={headings} /></div>
@@ -47,30 +98,53 @@ const formattedDate = formatDate(post.data.pubDate, 'long');
   <div class="stack" style="gap:1.5rem">
     <PageHeader title={post.data.title} description={post.data.description}>
       <div class="meta-row" style="margin-top:1rem">
-        <time datetime={post.data.pubDate.toString()}>{formattedDate}</time>
-        <span>&bull;</span>
-        <span>{getReadingTime(post.body)}</span>
+        <time datetime={isoDate}>{formattedDate}</time>
+        {updated && <><span aria-hidden="true">&bull;</span><span>Updated <time datetime={updated.toISOString()}>{formatDate(updated)}</time></span></>}
+        <span aria-hidden="true">&bull;</span>
+        <span class="stat"><Icon name="clock" size={14} /> {readingTime}</span>
+        <span aria-hidden="true">&bull;</span>
+        <span class="stat" data-stat title="Views"><Icon name="eye" size={14} /> <span data-post-views={post.slug} data-count-this>–</span> <span data-unit data-one="view" data-many="views">views</span></span>
+        <span aria-hidden="true">&bull;</span>
+        <a class="stat" data-stat href="#likes" title="Likes"><Icon name="heart" size={14} /> <span data-like-mirror={post.slug}>–</span> <span data-unit data-one="like" data-many="likes">likes</span></a>
       </div>
     </PageHeader>
 
     <!-- Article Content -->
-    <article class="prose max-w-none">
+    <article class="prose" data-progress>
       <Content />
     </article>
 
+    {allTags.length > 0 && (
+      <div class="chips post-tags" aria-label="Tags">
+        {allTags.map((t) => <a class="chip" href={`/blog/tag/${slugify(t)}/`}>#{t}</a>)}
+      </div>
+    )}
+
+    <!-- Like + Share -->
+    <section id="likes" class="engage" aria-label="Enjoyed this article?">
+      <p class="engage-title">Enjoyed this article?</p>
+      <div class="engage-row">
+        <LikeButton slug={post.slug} />
+        {commentsOn && <a class="action-btn" href="#comments"><Icon name="message" size={18} /> <span>Comment</span></a>}
+      </div>
+      <ShareButtons title={post.data.title} description={post.data.description} url={canonical} />
+    </section>
+
+    <AuthorBox />
+
     <!-- Article Footer Navigation -->
-    <nav class="flex items-center justify-between border-t border-[var(--border-color)] pt-8 mt-12">
+    <nav class="flex items-center justify-between border-t border-[var(--border-color)] pt-8 mt-4" aria-label="More articles">
       {prevPost ? (
-        <a href={`/blog/${prevPost.slug}/`} class="flex flex-col text-left group max-w-[45%]">
+        <a href={`/blog/${prevPost.slug}/`} rel="prev" class="flex flex-col text-left group max-w-[45%]">
           <span class="text-xs text-[var(--text-secondary)] group-hover:text-[var(--accent-color)] transition-colors">&larr; Previous</span>
           <span class="text-sm font-semibold truncate text-[var(--text-color)] group-hover:text-[var(--accent-color)] transition-colors">{prevPost.data.title}</span>
         </a>
       ) : (
         <div />
       )}
-      
+
       {nextPost ? (
-        <a href={`/blog/${nextPost.slug}/`} class="flex flex-col text-right group max-w-[45%]">
+        <a href={`/blog/${nextPost.slug}/`} rel="next" class="flex flex-col text-right group max-w-[45%]">
           <span class="text-xs text-[var(--text-secondary)] group-hover:text-[var(--accent-color)] transition-colors font-sans">Next &rarr;</span>
           <span class="text-sm font-semibold truncate text-[var(--text-color)] group-hover:text-[var(--accent-color)] transition-colors">{nextPost.data.title}</span>
         </a>
@@ -78,6 +152,9 @@ const formattedDate = formatDate(post.data.pubDate, 'long');
         <div />
       )}
     </nav>
+
+    <RelatedPosts posts={related} />
+    <Comments />
   </div>
 
   <!-- Code Block Utilities and Mermaid -->

@@ -12,7 +12,7 @@ const PAGE_SIZE = 5;
 const pagePosts = posts.slice(0, PAGE_SIZE);
 const totalPages = Math.ceil(posts.length / PAGE_SIZE);
 ---
-<Layout title="Blog - Madan Belbase" description="Writing and essays on Machine Learning, Computer Vision, software, and technology.">
+<Layout title="Blog – Machine Learning, AI & Software Engineering Articles" description="Writing, guides and technical essays on Machine Learning, Transformers, Computer Vision, Node.js, AWS and software engineering by Madan Belbase.">
   <TagList slot="sidebar" />
   <div class="stack">
     <PageHeader title="Blog" description="Writing, guides, and technical essays." />
@@ -24,6 +24,8 @@ const totalPages = Math.ceil(posts.length / PAGE_SIZE);
           description={post.data.description}
           date={post.data.pubDate}
           readingTime={getReadingTime(post.body)}
+          viewsFor={post.slug}
+          linkTags
           tags={[...(post.data.categories ?? []), ...(post.data.tags ?? [])]}
         />
       ))}

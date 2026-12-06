@@ -1,10 +1,11 @@
 ---
 import { getCollection } from 'astro:content';
+import { slugify } from '../lib/utils';
 const posts = await getCollection('blog', ({ data }) => !data.draft);
 const counts = new Map<string, number>();
 posts.forEach((p) => (p.data.tags ?? []).forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
 const tags = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-const current = Astro.params.tag?.toString().toLowerCase();
+const current = Astro.params.tag?.toString();
 ---
 {tags.length > 0 && (
   <nav aria-label="Topics">
@@ -12,7 +13,7 @@ const current = Astro.params.tag?.toString().toLowerCase();
     <ul class="toc-list">
       {tags.map(([t, n]) => (
         <li>
-          <a href={`/blog/tag/${t.toLowerCase()}/`} class:list={['toc-link', current === t.toLowerCase() && 'is-active']}>
+          <a href={`/blog/tag/${slugify(t)}/`} class:list={['toc-link', current === slugify(t) && 'is-active']}>
             {t}<span class="toc-count">{n}</span>
           </a>
         </li>
