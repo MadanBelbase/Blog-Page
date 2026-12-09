@@ -1,98 +1,202 @@
-# Madan Belbase -Blog
+# Madan Belbase — Personal Blog
 
-A professional, minimal, and high-performance personal portfolio and blog built with **Astro 5** and **Tailwind CSS 4**.
+A professional, minimal, and high-performance personal blog and website built with **Astro 5**, **Tailwind CSS 4**, and **MDX**.
 
-[Live Demo](https:/blog./madanbelbase.com.np)
+A space where I document my learning journey, share technical knowledge, explore ideas, and write about topics related to **Artificial Intelligence, Machine Learning, Software Engineering, and Technology**.
+
+🌐 **Live Website:** [blog.madanbelbase.com.np](https://blog.madanbelbase.com.np)
+
+👨‍💻 **Author:** [Madan Belbase](https://github.com/MadanBelbase)
+
+---
 
 ## ✨ Features
 
-- 🚀 **Built with Astro 5** for ultimate speed and performance.
-- 🎨 **Tailwind CSS 4** for a modern, sleek, and responsive design.
-- 📝 **MDX Support** for advanced blog content with interactive components.
-- 📱 **Fully Responsive** layout that looks great on any device.
-- 🔍 **SEO Optimized**: canonical URLs, Open Graph + Twitter cards, JSON-LD (`BlogPosting`, `BreadcrumbList`, `WebSite`, `Person`), sitemap, `robots.txt`, RSS, clean tag URLs, 404 page.
-- 🏷️ **Dynamic Categorization** for blog posts and interests.
-- 👁️ **Visitor, page-view, post-view and like counters** on every page (free, no backend).
-- 💬 **Comments** via giscus (GitHub Discussions) and a **share bar** (native share, X, LinkedIn, Facebook, WhatsApp, Reddit, email, copy link).
-- 📄 **Docs-style article typography**: steady line height, one paragraph gap, tight lists, tables, figures.
-
-## ⚙️ Site settings
-
-Everything is configured in `src/lib/config.ts`: site name/URL, author, counters, comments.
-
-### Turn on comments (2 minutes)
-1. Make the repo public and enable **Settings → General → Features → Discussions**.
-2. Install the giscus app: https://github.com/apps/giscus
-3. Open https://giscus.app, enter your repo, pick the *Announcements* category, then copy `data-repo-id` and `data-category-id` into `giscus` in `src/lib/config.ts`.
-
-Until those two IDs are filled in, the comment box is hidden on the live site.
-
-### Counters
-Counts are stored by the free [Abacus](https://abacus.jasoncameron.dev) API (no sign-up). Counting is skipped on `localhost` and for visitors with Do-Not-Track. To restart from zero, change `counters.namespace`.
-
-### Per-post SEO (optional front-matter)
-```yaml
-updatedDate: "2026-12-10"      # shows "Updated …" + dateModified
-image: "/og/my-post.png"       # custom share image (file in /public, 1200x630)
-```
+- 🚀 **Built with Astro 5** for excellent performance, fast page loads, and optimized static generation.
+- 🎨 **Tailwind CSS 4** for a modern, clean, and responsive design.
+- 📝 **MDX Support** for writing rich blog posts with Markdown, JSX, and interactive components.
+- 📱 **Fully Responsive Design** that provides a consistent reading experience across desktop, tablet, and mobile devices.
+- 🔍 **SEO Optimized** with canonical URLs, Open Graph and Twitter cards, JSON-LD structured data (`BlogPosting`, `BreadcrumbList`, `WebSite`, `Person`), sitemap, `robots.txt`, RSS, clean tag URLs, and a custom 404 page.
+- 🏷️ **Dynamic Categorization** for organizing blog posts and interests.
+- 👁️ **Analytics Counters** for tracking visitors, page views, individual post views, and likes on every page.
+- 💬 **Comments Integration** using giscus (GitHub Discussions) for community interaction.
+- 🔗 **Social Sharing** with native share, X, LinkedIn, Facebook, WhatsApp, Reddit, email, and copy-link support.
+- 📄 **Docs-style Article Typography** with readable line heights, consistent paragraph spacing, structured lists, tables, and figures.
+- ⚡ **Lightweight Architecture** with no unnecessary backend infrastructure for core website functionality.
 
 ## 🛠️ Tech Stack
 
-- **Framework:** [Astro](https://astro.build/)
-- **Styling:** [Tailwind CSS](https://tailwindcss.com/)
-- **Content:** [MDX](https://mdxjs.com/)
-- **Type Safety:** [TypeScript](https://www.typescriptlang.org/)
+| Technology | Purpose |
+|---|---|
+| [Astro 5](https://astro.build/) | Web framework and static site generation |
+| [Tailwind CSS 4](https://tailwindcss.com/) | Styling and responsive design |
+| [MDX](https://mdxjs.com/) | Blog content and interactive components |
+| [TypeScript](https://www.typescriptlang.org/) | Type safety |
+| [giscus](https://giscus.app/) | Comments using GitHub Discussions |
+| [Abacus](https://abacus.jasoncameron.dev/) | Visitor and engagement counters |
+
+## 📂 Project Structure
+
+The project follows Astro's standard directory structure.
+
+```text
+madanbelbase-blog/
+├── .github/              # GitHub configuration
+├── .vscode/              # Editor configuration
+├── public/               # Static assets and public files
+├── src/
+│   ├── content/          # Blog content and posts
+│   ├── components/       # Reusable UI components
+│   ├── layouts/          # Page layouts
+│   ├── pages/            # Website routes
+│   └── lib/              # Configuration and utilities
+├── CNAME                 # Custom domain configuration
+├── astro.config.mjs      # Astro configuration
+├── tailwind.config.mjs   # Tailwind configuration
+├── tsconfig.json         # TypeScript configuration
+├── package.json          # Dependencies and scripts
+└── README.md
+```
 
 ## 🚀 Getting Started
 
+You can run the project locally to explore the codebase or make your own modifications.
+
 ### Prerequisites
 
-Make sure you have [Node.js](https://nodejs.org/) installed.
+- [Node.js](https://nodejs.org/) (LTS recommended)
+- npm
 
 ### Installation
 
 1. Clone the repository:
-   ```sh
-   git clone https://github.com/madanbelbase/MySpace.git
-   ```
-2. Install dependencies:
-   ```sh
-   npm install
-   ```
 
-### Development
+```bash
+git clone https://github.com/MadanBelbase/madanbelbase-blog.git
+```
 
-Start the local development server:
-```sh
+2. Navigate to the project directory:
+
+```bash
+cd madanbelbase-blog
+```
+
+3. Install dependencies:
+
+```bash
+npm install
+```
+
+4. Start the development server:
+
+```bash
 npm run dev
 ```
-The site will be available at `http://localhost:4321`.
 
-### Build
+5. Open the local development URL displayed in your terminal.
 
-Build the production-ready site:
-```sh
-npm run build
-```
+## ⚙️ Site Configuration
 
-## 📂 Project Structure
+The main website settings are managed through:
 
 ```text
-/
-├── public/          # Static assets (images, robots.txt, etc.)
-├── src/
-│   ├── assets/      # Local images and icons
-│   ├── components/  # Reusable UI components
-│   ├── content/     # Blog posts and content collections
-│   ├── layouts/     # Page templates
-│   └── pages/       # Route files (.astro, .md, .mdx)
-├── astro.config.mjs # Astro configuration
-└── package.json     # Project dependencies and scripts
+src/lib/config.ts
 ```
+
+This file contains the central configuration for:
+
+- Website name and URL.
+- Author information and profile details.
+- Visitor and engagement counters.
+- Comments integration.
+- Other site-wide settings.
+
+This makes it easier to maintain and customize the website without modifying multiple components.
+
+### 💬 Enable Comments (giscus)
+
+The website uses [giscus](https://giscus.app/), which integrates GitHub Discussions to provide a lightweight commenting system.
+
+To enable comments:
+
+1. Make the repository public.
+2. Enable **Settings → General → Features → Discussions**.
+3. Install the [giscus GitHub App](https://github.com/apps/giscus).
+4. Visit [giscus.app](https://giscus.app).
+5. Enter your repository and select the `Announcements` category.
+6. Copy `data-repo-id` and `data-category-id` into the giscus configuration in `src/lib/config.ts`.
+
+Until both IDs are configured, the comment section remains hidden on the live website.
+
+### 👁️ Analytics and Counters
+
+The website uses the free [Abacus API](https://abacus.jasoncameron.dev/) to track:
+
+- Total visitors.
+- Page views.
+- Individual blog post views.
+- Post likes.
+
+No separate backend or sign-up is required.
+
+Additional behavior:
+- Counting is skipped on `localhost`.
+- Visitors with Do-Not-Track enabled are excluded.
+- Counters can be reset by changing `counters.namespace` in the configuration.
+
+### 🔍 SEO Configuration
+
+The website includes built-in SEO support to improve discoverability and social sharing.
+
+Supported features:
+
+- Canonical URLs.
+- Open Graph metadata.
+- Twitter/X cards.
+- JSON-LD structured data.
+- XML sitemap.
+- `robots.txt`.
+- RSS feed.
+- Clean tag URLs.
+- Custom 404 page.
+
+Individual blog posts can also define additional SEO metadata through frontmatter.
+
+Example:
+
+```yaml
+updatedDate: "2026-12-10"
+image: "/og/my-post.png"
+```
+
+- `updatedDate`: Displays the updated date and sets `dateModified`.
+- `image`: Defines a custom social-sharing image (recommended size: 1200 × 630 pixels).
+
+## 📝 Writing Blog Posts
+
+Blog content is written using **Markdown and MDX**, making it easy to create technical articles, tutorials, research notes, and other long-form content.
+
+MDX also allows reusable components and interactive elements to be included directly in articles.
+
+## 🌱 Future Improvements
+
+Some areas that can be explored as the website evolves:
+
+- More interactive technical articles and visual explanations.
+- Improved search and content discovery.
+- Additional educational resources and learning notes.
+- More experiments with interactive web components.
 
 ## 📄 License
 
-This project is licensed under the MIT License.
+This repository contains my personal website and blog. Please contact me before reusing its content, branding, or personal materials.
 
 ---
-Built with ❤️ by [Madan Belbase](https://github.com/madanbelbase)
+
+<div align="center">
+
+**Built and maintained by [Madan Belbase](https://github.com/MadanBelbase)**
+
+[Website](https://blog.madanbelbase.com.np) · [Portfolio](https://madanbelbase.com.np) · [GitHub](https://github.com/MadanBelbase)
+
+</div>
